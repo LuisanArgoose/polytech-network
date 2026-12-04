@@ -1,0 +1,67 @@
+
+$ bash connlimit.sh install
+conntrack v1.4.5 (conntrack-tools): connection tracking table has been emptied.
+=== Правила nftables ===
+table ip limit_lab {
+	chain input {
+		type filter hook input priority filter; policy accept;
+		tcp dport 22 ct state new meter ssh_per_ip size 65535 { ip saddr ct count over 3  } counter packets 0 bytes 0 reject
+		tcp dport 1066 ct state new meter port_per_ip size 65535 { ip saddr ct count over 2  } counter packets 0 bytes 0 reject
+	}
+}
+
+$ nft list table ip limit_lab
+table ip limit_lab {
+	chain input {
+		type filter hook input priority filter; policy accept;
+		tcp dport 22 ct state new meter ssh_per_ip size 65535 { ip saddr ct count over 3  } counter packets 0 bytes 0 reject
+		tcp dport 1066 ct state new meter port_per_ip size 65535 { ip saddr ct count over 2  } counter packets 0 bytes 0 reject
+	}
+}
+
+# три ssh-сессии в фоне, каждая держит соединение живым
+$ ssh -i /tmp/lab_connlimit_key -o BatchMode=yes root@127.0.0.1 "sleep 300"   (трижды в фоне)
+
+--- установленные соединения на порт 22 ---
+
+$ ss -tn state established '( sport = :22 )'
+Recv-Q    Send-Q       Local Address:Port       Peer Address:Port    Process    
+0         0                127.0.0.1:22            127.0.0.1:39544              
+0         0                127.0.0.1:22            127.0.0.1:39554              
+0         0                127.0.0.1:22            127.0.0.1:39568              
+
+$ ss -tn state established '( sport = :22 )' | tail -n +2 | wc -l
+3
+
+--- записи таблицы соединений для порта 22 ---
+
+$ conntrack -L -p tcp --dport 22 2>/dev/null | wc -l
+3
+
+--- четвёртая попытка ---
+$ ssh -i /tmp/lab_connlimit_key root@127.0.0.1 "echo ok"
+ssh: connect to host 127.0.0.1 port 22: Connection refused
+[exit=255]
+
+--- счётчики правил после отказа ---
+
+$ nft list table ip limit_lab
+table ip limit_lab {
+	chain input {
+		type filter hook input priority filter; policy accept;
+		tcp dport 22 ct state new meter ssh_per_ip size 65535 { ip saddr ct count over 3  } counter packets 1 bytes 60 reject
+		tcp dport 1066 ct state new meter port_per_ip size 65535 { ip saddr ct count over 2  } counter packets 0 bytes 0 reject
+	}
+}
+
+--- уже установленные сессии не оборваны ---
+
+$ ss -tn state established '( sport = :22 )' | tail -n +2 | wc -l
+3
+
+--- после закрытия сессий ---
+
+$ ss -tn state established '( sport = :22 )' | tail -n +2 | wc -l
+0
+
+# --- конец секции 03 ---

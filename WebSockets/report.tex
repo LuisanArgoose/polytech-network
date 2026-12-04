@@ -1,0 +1,435 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage[russian]{babel}
+\setmainfont{Times New Roman}
+\setmonofont{Consolas}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{fancyvrb}
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,columns=fullflexible,keepspaces=true,frame=single,tabsize=2}
+\fvset{fontsize=\footnotesize,frame=single,tabsize=2}
+\setlength{\emergencystretch}{2em}
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{0.5cm}
+  {\normalsize Министерство науки и высшего образования Российской Федерации\par}
+  \vspace{0.6cm}
+  {\normalsize Санкт-Петербургский политехнический университет Петра Великого\par}
+  {\normalsize Институт компьютерных наук и кибербезопасности\par}
+  {\normalsize Высшая школа программной инженерии\par}
+  \vspace{2.5cm}
+  {\large Отчёт по лабораторной работе\par}
+  \vspace{0.4cm}
+  {\Large\bfseries Применение WebSockets\par}
+  \vspace{1.2cm}
+  {\normalsize Направление подготовки 09.03.04 «Программная инженерия»\par}
+  {\normalsize Дисциплина «Сети и телекоммуникации»\par}
+  \vfill
+  \begin{tabular}{@{}ll@{}}
+    Выполнил:      & Лузан Р. Д.   \\[0.4em]
+    Группа:        & 5130904/40321 \\[0.4em]
+    Преподаватель: & Шмаков В. Э.  \\
+  \end{tabular}
+  \vfill
+  {\normalsize Санкт-Петербург\\ 2026\par}
+\end{titlepage}
+
+\section{Задание}
+
+Текст задания из методички (скопирован дословно, включая опечатки источника):
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+- Исследуйте возможности и преимущества протокола
+WebSocket,предоставляющего доступ к организации
+высокоуровневых двунапрвленных клиент-серверных
+соединений с передачей данных в реальном времени.
+- Используя технологию WebSocket, разработайте,
+например, приложение-чат или др.
+\end{Verbatim}
+\end{minipage}
+
+Стенд: Windows 11, Node.js v26.13.0, npm 11.20.0. Приложение~--- каталог \texttt{app} с файлами \texttt{server.js}, \texttt{index.html}, \texttt{package.json}; зависимость \texttt{ws} версии 8.18.0. Сервер поднимается на порту 8080 и отдаёт страницу чата и WebSocket по одному адресу. Вместо двух вкладок браузера работу чата проверяет программный клиент \texttt{ws\_run.js}: он открывает два TCP-соединения, сам собирает и разбирает кадры WebSocket и печатает каждый кадр в hex, поэтому в отчёте видны те же данные, что показывает вкладка \emph{Network} инструментов разработчика, но в текстовом виде и с полными заголовками.
+
+\section{Теория}
+
+\subsection*{Рукопожатие}
+
+Клиент открывает обычное TCP-соединение и отправляет HTTP-запрос с заголовками \texttt{Upgrade: websocket} и \texttt{Connection: Upgrade}, а также случайный ключ \texttt{Sec-WebSocket-Key} (16 байт в base64). Сервер отвечает строкой состояния \texttt{101 Switching Protocols} и заголовком \texttt{Sec-WebSocket-Accept}, равным base64 от SHA-1 конкатенации клиентского ключа и строки \texttt{258EAFA5-E914-47DA-95CA-C5AB0DC85B11}. Совпадение этого значения доказывает клиенту, что сервер действительно понял запрос протокола, а не ответил кэш или прокси. После ответа 101 соединение перестаёт быть HTTP: по тому же TCP-потоку идут кадры WebSocket.
+
+\subsection*{Кадр}
+
+\begin{center}
+\begin{tabular}{@{}llp{9.2cm}@{}}
+\toprule
+Поле & Размер & Назначение \\
+\midrule
+FIN & 1 бит & последний фрагмент сообщения \\
+RSV1--RSV3 & 3 бита & зарезервированы под расширения (сжатие и т.п.) \\
+opcode & 4 бита & 0x0 продолжение, 0x1 текст, 0x2 двоичные данные, 0x8 close, 0x9 ping, 0xA pong \\
+MASK & 1 бит & у клиентских кадров обязан быть 1, у серверных 0 \\
+длина & 7, 7+16, 7+64 бит & до 125, до 65535, далее 64-битное число \\
+ключ маски & 0 или 4 байта & присутствует, если MASK = 1 \\
+данные & по длине & XOR с ключом маски побайтово, ключ повторяется с шагом 4 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Маскирование нужно не для секретности: оно не даёт вредоносному скрипту в браузере сформировать байты, совпадающие с HTTP-запросом, и тем самым обмануть промежуточный прокси. Поэтому сервер обязан разрывать соединение, если получил кадр от клиента без маски, и клиент обязан маскировать каждый свой кадр.
+
+\subsection*{Сравнение с другими способами доставки}
+
+\begin{center}
+\begin{tabular}{@{}lp{3.6cm}p{3.2cm}p{3.6cm}@{}}
+\toprule
+Подход & Направление & Задержка & Накладные расходы \\
+\midrule
+HTTP polling & клиент \(\to\) сервер & по интервалу опроса & высокие: заголовки на каждый запрос \\
+Long-polling & клиент \(\to\) сервер & средняя & высокие: висящий запрос и переподключение \\
+SSE & сервер \(\to\) клиент & низкая & средние: только текст, одно направление \\
+WebSocket & оба направления & низкая & низкие: 2--14 байт заголовка кадра \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Код сервера}
+
+\noindent\textbf{Задание.} «Используя технологию WebSocket, разработайте, например, приложение-чат или др.»
+
+Сервер занимает 58 строк: HTTP-сервер отдаёт страницу, WebSocket-сервер использует его же порт, а рассылка идёт по множеству \texttt{wss.clients}.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { WebSocketServer } = require('ws');
+
+const PORT = 8080;
+
+const server = http.createServer((req, res) => {
+    const rel = req.url === '/' ? 'index.html' : req.url.replace(/^\//, '');
+    const file = path.join(__dirname, rel);
+
+    fs.readFile(file, (err, data) => {
+        if (err) {
+            res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+            return res.end('Not found');
+        }
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(data);
+    });
+});
+
+const wss = new WebSocketServer({ server });
+
+wss.on('connection', (ws, req) => {
+    const ip = req.socket.remoteAddress;
+    console.log('Новое соединение:', ip);
+    broadcast(`* ${ip} вошёл в чат`);
+
+    ws.on('message', (data) => {
+        const text = data.toString();
+        console.log('Сообщение:', text);
+        broadcast(text);
+    });
+
+    ws.on('close', () => {
+        console.log('Отключился:', ip);
+        broadcast(`* ${ip} покинул чат`);
+    });
+});
+
+function broadcast(text) {
+    for (const client of wss.clients) {
+        if (client.readyState === client.OPEN) client.send(text);
+    }
+}
+
+server.listen(PORT, () => {
+    console.log(`HTTP:  http://localhost:${PORT}`);
+    console.log(`WS:    ws://localhost:${PORT}`);
+});
+\end{Verbatim}
+\end{minipage}
+
+Строка \texttt{new WebSocketServer(\{ server \})} означает, что отдельного порта у WebSocket нет: сервер сам разбирает запрос с \texttt{Upgrade: websocket} и, если он корректен, отвечает 101 и забирает сокет себе. Остальные запросы обслуживает обработчик \texttt{http.createServer}.
+
+\section{Опыт 1. Запуск сервера}
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+> node -v
+v26.13.0
+> npm -v
+11.20.0
+> npm install --prefix wsdeps ws@8.18.0
+added 1 package
+> node wslab\ws_run.js app
+Сервер чата запущен как дочерний процесс в каталоге
+  C:\...\WebSockets\app  (PID 38740)
+  сервер: HTTP:  http://localhost:8080
+  сервер: WS:    ws://localhost:8080
+  сервер: Открой http://localhost:8080 в двух вкладках и проверь синхронность.
+\end{Verbatim}
+\end{minipage}
+
+Сервер печатает три строки готовности: он слушает 8080 и готов принимать и HTTP-запросы, и переход на WebSocket по тому же номеру порта.
+
+\section{Опыт 2. Та же страница по HTTP}
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+=== 1. HTTP-часть: страница чата отдаётся тем же сервером ===
+GET / -> 200 OK
+Content-Type: text/html; charset=utf-8
+Transfer-Encoding: chunked
+Размер тела ответа: 1444 байт
+Заголовок страницы: <h1>Чат на WebSocket</h1>
+\end{Verbatim}
+\end{minipage}
+
+Обычный \texttt{GET /} обслуживается как HTML: код 200, тип \texttt{text/html}. Длина заранее не вычислена, поэтому ответ отдаётся частями (\texttt{chunked}). Значит до перехода на WebSocket тот же порт работает как обычный веб-сервер, и страница чата загружается без всякой настройки CORS и без второго порта.
+
+\section{Опыт 3. Рукопожатие}
+
+Клиент отправляет запрос, собранный вручную, и печатает полученный ответ дословно.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+=== 2. Рукопожатие WebSocket сырым HTTP-запросом ===
+[A] -> запрос:
+      GET / HTTP/1.1
+      Host: 127.0.0.1:8080
+      Upgrade: websocket
+      Connection: Upgrade
+      Sec-WebSocket-Key: KjMpyUHtGZaHIwiA3x+xEQ==
+      Sec-WebSocket-Version: 13
+[A] <- ответ:
+      HTTP/1.1 101 Switching Protocols
+      Upgrade: websocket
+      Connection: Upgrade
+      Sec-WebSocket-Accept: Xa7nFoCx8fa+6SFqsoVYfe5Xhbw=
+Ключ клиента: KjMpyUHtGZaHIwiA3x+xEQ==
+SHA-1(ключ + GUID) в base64: Xa7nFoCx8fa+6SFqsoVYfe5Xhbw=
+Пришло в ответе:             Xa7nFoCx8fa+6SFqsoVYfe5Xhbw=  (совпало)
+\end{Verbatim}
+\end{minipage}
+
+Проверка ключа сделана независимо от библиотеки: клиент сам считает \texttt{base64(sha1(key + GUID))} и сравнивает с заголовком сервера.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+function acceptFor(key) {
+    return crypto.createHash('sha1')
+        .update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11')
+        .digest('base64');
+}
+\end{Verbatim}
+\end{minipage}
+
+Совпадение подтверждает, что 101 пришёл от сервера приложения, а не от постороннего узла. Сразу после ответа клиент начинает получать кадры: первым приходит уведомление о собственном входе, которое \texttt{broadcast} рассылает в обработчике \texttt{connection}.
+
+\section{Опыт 4. Сборка и разбор кадра}
+
+Клиент не использует клиентскую библиотеку: он собирает кадры сам, поэтому в отчёте видно каждое поле.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+function buildFrame(opcode, payload, mask) {
+    const data = Buffer.isBuffer(payload) ? payload
+           : Buffer.from(String(payload), 'utf8');
+    const len = data.length;
+    let head;
+    if (len < 126) {                 // 7 бит длины
+        head = Buffer.alloc(2);
+        head[1] = len;
+    } else if (len < 65536) {        // 7 бит + 16 бит
+        head = Buffer.alloc(4);
+        head[1] = 126;
+        head.writeUInt16BE(len, 2);
+    } else {                         // 7 бит + 64 бита
+        head = Buffer.alloc(10);
+        head[1] = 127;
+        head.writeBigUInt64BE(BigInt(len), 2);
+    }
+    head[0] = 0x80 | opcode;         // FIN = 1
+    if (!mask) return Buffer.concat([head, data]);
+    head[1] |= 0x80;                 // бит MASK
+    const body = Buffer.from(data);
+    for (let i = 0; i < body.length; i++) body[i] ^= mask[i % 4];
+    return Buffer.concat([head, mask, body]);
+}
+
+function parseFrame(buf) {
+    if (buf.length < 2) return null;
+    const fin = (buf[0] & 0x80) !== 0;
+    const opcode = buf[0] & 0x0f;
+    const masked = (buf[1] & 0x80) !== 0;
+    let len = buf[1] & 0x7f;
+    let off = 2;
+    if (len === 126) { len = buf.readUInt16BE(2); off = 4; }
+    else if (len === 127) { len = Number(buf.readBigUInt64BE(2)); off = 10; }
+    let key = null;
+    if (masked) { key = Buffer.from(buf.subarray(off, off + 4)); off += 4; }
+    if (buf.length < off + len) return null;      // кадр пришёл не целиком
+    const payload = Buffer.from(buf.subarray(off, off + len));
+    if (masked) for (let i = 0; i < payload.length; i++) payload[i] ^= key[i % 4];
+    return { fin: fin, opcode: opcode, masked: masked, len: len,
+             payload: payload, total: off + len, rest: buf.subarray(off + len) };
+}
+\end{Verbatim}
+\end{minipage}
+
+Разбор кадра, который отправил клиент A с текстом <<привет из клиента A>>:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+[A] -> кадр: FIN=1 opcode=0x1 (текст) MASK=1, 40 байт
+      81 a2 75 a2 5c 2e a5 1d 8d ae a5 1a 8c 9c ...
+\end{Verbatim}
+\end{minipage}
+
+\begin{itemize}
+  \item \texttt{81} = \texttt{1000 0001}: FIN = 1 (кадр последний в сообщении), RSV = 000, opcode = 0x1 (текст);
+  \item \texttt{a2} = \texttt{1010 0010}: MASK = 1 (кадр клиентский), длина = 0x22 = 34 байта;
+  \item далее 4 байта ключа маски \texttt{75 a2 5c 2e} и 34 байта данных, замаскированных XOR с этим ключом;
+  \item итого 2 + 4 + 34 = 40 байт, что совпадает с напечатанной длиной.
+\end{itemize}
+
+Ответ сервера на тот же текст читается иначе: \texttt{81 22 d0 bf d1 80 \ldots}, где \texttt{22} = \texttt{0010 0010}, то есть MASK = 0 и длина 34. Второй байт \texttt{d0 bf} уже является началом текста в UTF-8 (<<п>> = \texttt{d0 bf}), поэтому видно: серверные кадры не маскируются, клиентские маскируются всегда.
+
+\section{Опыт 5. Двунаправленный обмен и рассылка}
+
+Подключение второго клиента тоже вызывает \texttt{broadcast}, поэтому оба клиента получают уведомление о входе.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+=== 3. Рассылка: событие входа видят все подключённые ===
+A получил: "* ::ffff:127.0.0.1 вошёл в чат"
+
+=== 4. Сообщение от A, его видят оба клиента ===
+[A] -> кадр: FIN=1 opcode=0x1 (текст) MASK=1, 40 байт
+      81 a2 75 a2 5c 2e a5 1d 8d ae a5 1a 8c 9c ...
+[A] <- кадр: FIN=1 opcode=0x1 (текст) MASK=0 len=34, всего 36 байт
+      81 22 d0 bf d1 80 d0 b8 d0 b2 d0 b5 d1 82 ...
+      payload: "привет из клиента A"
+[B] <- кадр: FIN=1 opcode=0x1 (текст) MASK=0 len=34, всего 36 байт
+      81 22 d0 bf d1 80 d0 b8 d0 b2 d0 b5 d1 82 ...
+      payload: "привет из клиента A"
+A получил: "привет из клиента A"
+B получил: "привет из клиента A"
+
+=== 5. Сообщение от B ===
+[B] -> кадр: FIN=1 opcode=0x1 (текст) MASK=1, 38 байт
+      81 a0 e9 69 aa d0 39 d7 7b 52 39 db 7a 65 ...
+[A] <- кадр: FIN=1 opcode=0x1 (текст) MASK=0 len=32, всего 34 байт
+      81 20 d0 be d1 82 d0 b2 d0 b5 d1 82 20 d0 ...
+      payload: "ответ из клиента B"
+[B] <- кадр: FIN=1 opcode=0x1 (текст) MASK=0 len=32, всего 34 байт
+      81 20 d0 be d1 82 d0 b2 d0 b5 d1 82 20 d0 ...
+      payload: "ответ из клиента B"
+A получил: "ответ из клиента B"
+B получил: "ответ из клиента B"
+\end{Verbatim}
+\end{minipage}
+
+Одно и то же сообщение приходит и отправителю, и второму клиенту: сервер не различает, кто прислал текст, и отправляет его всем из \texttt{wss.clients}. Кадр от B короче (32 байта текста против 34), потому что строка <<ответ из клиента B>> в UTF-8 занимает меньше байтов, чем <<привет из клиента A>>. Ни один кадр не несёт адреса получателя: соединение уже установлено, и адресация сводится к тому, в какой сокет записать байты.
+
+\section{Опыт 6. Служебные кадры ping и pong}
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+=== 6. Служебный кадр ping от A и ответ pong ===
+[A] -> кадр: FIN=1 opcode=0x9 (ping) MASK=1, 14 байт
+      89 88 ef 55 46 da 3f ea 96 62 3f e8 96 69
+[A] <- кадр: FIN=1 opcode=0xa (pong) MASK=0 len=8, всего 10 байт
+      8a 08 d0 bf d0 b8 d0 bd d0 b3
+      payload: "пинг"
+A получил: opcode=0xa pong, payload "пинг"
+\end{Verbatim}
+\end{minipage}
+
+\texttt{0x9} в младших четырёх битах первого байта означает ping, \texttt{0xa}~--- pong. Полезная нагрузка ping имеет смысл только как метка: сервер обязан вернуть её без изменений, и по совпадению строки <<пинг>> видно, что pong относится именно к этому запросу, а не к предыдущему. Проверка живости нужна потому, что TCP-соединение может быть разорвано на промежуточном узле и об этом не узнает ни одна из сторон; ping/pong и таймаут на pong позволяют заметить обрыв.
+
+\section{Опыт 7. Закрытие соединения}
+
+Клиент A закрывается кадром \texttt{close} с кодом 1000 и текстовой причиной.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+=== 7. Закрытие соединения A кадром close с кодом 1000 ===
+[A] -> кадр: FIN=1 opcode=0x8 (close) MASK=1, 23 байт
+      88 91 be d1 58 80 bd 39 88 34 6e 6f 78 51 ...
+[A] <- кадр: FIN=1 opcode=0x8 (close) MASK=0 len=17, всего 19 байт
+      88 11 03 e8 d0 b4 d0 be 20 d1 81 d0 b2 d1 ...
+      код закрытия 1000, причина: "до связи"
+A получил: opcode=0x8 close, код 1000, причина "до связи"
+[B] <- кадр: FIN=1 opcode=0x1 (текст) MASK=0 len=40, всего 42 байт
+      81 28 2a 20 3a 3a 66 66 66 66 3a 31 32 37 ...
+      payload: "* ::ffff:127.0.0.1 покинул чат"
+B получил: "* ::ffff:127.0.0.1 покинул чат"
+\end{Verbatim}
+\end{minipage}
+
+Полезная нагрузка кадра close начинается с двух байтов кода: \texttt{03 e8} = 1000, далее UTF-8 текст причины. Сервер отвечает своим кадром close с тем же кодом, то есть подтверждает закрытие, и только после этого освобождает сокет. Обработчик \texttt{close} на сервере успевает разослать остальным сообщение о выходе, поэтому B узнаёт о разрыве не по молчанию сокета, а по обычному текстовому кадру.
+
+\section{Опыт 8. Нарушение протокола: кадр без маски}
+
+Клиент B отправляет текстовый кадр с \texttt{MASK = 0}, что для клиента запрещено.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+=== 8. Нарушение протокола: кадр от клиента без маски ===
+[B] -> кадр: FIN=1 opcode=0x1 (текст) MASK=0, 28 байт [без маски — нарушение]
+      81 1a d0 ba d0 b0 d0 b4 d1 80 20 d0 b1 d0 ...
+[B] <- кадр: FIN=1 opcode=0x8 (close) MASK=0 len=2, всего 4 байт
+      88 02 03 ea
+      код закрытия 1002, причина: ""
+B получил: opcode=0x8 close, код 1002 (Protocol error)
+\end{Verbatim}
+\end{minipage}
+
+Ответ \texttt{88 02 03 ea} читается как close с кодом \texttt{03 ea} = 1002 (protocol error) и пустой причиной. Библиотека \texttt{ws} отказалась разбирать кадр и закрыла соединение до того, как текст <<кадр без маски>> попал в чат. В журнале сервера при этом появилось не сообщение, а исключение:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+=== 9. Журнал сервера целиком ===
+HTTP:  http://localhost:8080
+WS:    ws://localhost:8080
+Открой http://localhost:8080 в двух вкладках и проверь синхронность.
+Новое соединение: ::ffff:127.0.0.1
+Новое соединение: ::ffff:127.0.0.1
+Сообщение: привет из клиента A
+Сообщение: ответ из клиента B
+Отключился: ::ffff:127.0.0.1
+[stderr]     throw er; // Unhandled 'error' event
+[stderr] RangeError: Invalid WebSocket frame: MASK must be set
+[stderr]     at Receiver.getInfo (...\ws\lib\receiver.js:328:28)
+[stderr]     at Receiver.startLoop (...\ws\lib\receiver.js:155:16)
+[stderr]     at Socket.socketOnData (...\ws\lib\websocket.js:1355:35)
+[stderr] Emitted 'error' event on WebSocket instance at:
+[stderr]     at Receiver.receiverOnError (...\ws\lib\websocket.js:1199:15)
+[stderr]   code: 'WS_ERR_EXPECTED_MASK',
+[stderr]   Symbol(status-code): 1002
+\end{Verbatim}
+\end{minipage}
+
+Событие \texttt{error} у экземпляра WebSocket никто не обработал (в \texttt{server.js} есть только \texttt{message} и \texttt{close}), поэтому Node.js считает это необработанным исключением и завершает процесс. Так проявляется общее правило: любое событие \texttt{'error'} без обработчика роняет процесс. В учебном сервере это допустимо и хорошо показывает, что проверка маски происходит на уровне библиотеки, до вызова прикладного кода; в рабочем сервере к \texttt{ws.on('error', ...)} добавили бы обработчик, чтобы один неверный кадр не останавливал чат.
+
+\section{Выводы}
+
+\begin{enumerate}
+  \item WebSocket не заменяет HTTP, а надстраивается над ним: страница чата отдаётся обычным \texttt{GET} с кодом 200, а переход на другой протокол оформляется тем же запросом с \texttt{Upgrade: websocket}. Порт остаётся один, и сервер различает два вида трафика по заголовкам.
+  \item Рукопожатие проверяемо: \texttt{Sec-WebSocket-Accept} полностью вычисляется из клиентского ключа и константы-GUID, поэтому подделка ответа или промежуточный кэш обнаруживаются сравнением одной строки.
+  \item Кадр минимален по накладным расходам: 2 байта заголовка для текста до 125 байт и 6 байт для клиентского кадра с маской. Служебные кадры ping/pong не несут данных, кроме метки, и служат для проверки живости соединения независимо от прикладного протокола.
+  \item Асимметрия маскирования (клиент обязан, сервер не должен) заложена в протокол как защита от подмены байтов HTTP-запроса через прокси; нарушение проверяется библиотекой и приводит к закрытию с кодом 1002.
+  \item Двунаправленность даётся бесплатно на уровне приложения: сервер хранит список соединений и пишет в каждый сокет, не дожидаясь запроса. Этим WebSocket отличается от polling и SSE, где инициатива всегда на одной стороне.
+  \item Отдельно выяснилось, что необработанное событие \texttt{error} соединения завершает процесс Node.js. Это не особенность WebSocket, а правило работы с событиями, и оно важнее для эксплуатации, чем сам разбор кадра.
+\end{enumerate}
+
+\end{document}

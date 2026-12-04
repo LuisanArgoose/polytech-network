@@ -1,0 +1,335 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage[russian]{babel}
+\setmainfont{Times New Roman}
+\setmonofont{Consolas}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{fancyvrb}
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,columns=fullflexible,keepspaces=true,frame=single,tabsize=2}
+\fvset{fontsize=\footnotesize,frame=single,tabsize=2}
+\setlength{\emergencystretch}{2em}
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{0.5cm}
+  {\normalsize Министерство науки и высшего образования Российской Федерации\par}
+  \vspace{0.6cm}
+  {\normalsize Санкт-Петербургский политехнический университет Петра Великого\par}
+  {\normalsize Институт компьютерных наук и кибербезопасности\par}
+  {\normalsize Высшая школа программной инженерии\par}
+  \vspace{2.5cm}
+  {\large Отчёт по лабораторной работе\par}
+  \vspace{0.4cm}
+  {\Large\bfseries Сетевое экранирование. Применение правил iptables\par}
+  \vspace{1.2cm}
+  {\normalsize Направление подготовки 09.03.04 «Программная инженерия»\par}
+  {\normalsize Дисциплина «Сети и телекоммуникации»\par}
+  \vfill
+  \begin{tabular}{@{}ll@{}}
+    Выполнил:      & Лузан Р. Д.   \\[0.4em]
+    Группа:        & 5130904/40321 \\[0.4em]
+    Преподаватель: & Шмаков В. Э.  \\
+  \end{tabular}
+  \vfill
+  {\normalsize Санкт-Петербург\\ 2026\par}
+\end{titlepage}
+
+\section{Задание}
+
+Текст задания из методички (скопирован дословно):
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+- Войдите в систему и определите IP-адрес вашего компьютера.
+Используйте утилиты ifconfig или ip. Кроме того, в дальнейшем
+понадобятся IP-адреса еще одного-двух компьютеров сети.
+- Просмотрите текущие правила, установленные в iptables:
+sudo iptables -L (Сбрасываются правила sudo iptables -F)
+Результаты выполнения ваших команд, а также последствия
+применения вводимых вами правил протоколируйте в отчете о
+лабораторной работе.
+Никогда не сохраняйте вводимые правила командами типа save .
+- Введите правило, блокирующее весь входящий трафик на ваш
+компьютер. Блокировать весь приходящий трафик нужно в
+таблице filter (выбирается по умолчанию) цепочки INPUT:
+sudo iptables -A INPUT -j DROP
+Проверьте наличие введенного правила в системе.
+Текущие правила в iptables в заданной таблице можно посмотреть
+командой sudo iptables -t <table-name> -L
+Убедитесь, что весь трафик блокирован, например, по бездействию
+браузера, ping и др.
+- Добавьте правила для фильтрации входящего трафика
+(с использованием целей DROP и ACCEPT) так, чтобы веб-трафик
+проходил, а остальной был блокирован.
+Вначале запретим весь трафик:
+sudo iptables -P INPUT DROP
+Разрешим трафик для loopback, чтобы внутренние сервисы
+нормально работали:
+sudo iptables -A INPUT -i lo -j ACCEPT
+Теперь разрешим те TCP и UDP соединения, которые сами создаем:
+sudo iptables -A INPUT -p tcp -m state --state
+ESTABLISHED,RELATED -j ACCEPT
+sudo iptables -A INPUT -p udp -m state --state
+ESTABLISHED,RELATED -j ACCEPT
+Разрешим работу DNS-сервиса:
+sudo iptables -A INPUT -p tcp --dport 53 -j ACCEPT
+sudo iptables -A INPUT -p tcp --sport 53 -j ACCEPT
+sudo iptables -A INPUT -p udp --dport 53 -j ACCEPT
+sudo iptables -A INPUT -p udp --sport 53 -j ACCEPT
+Разрешим http и https:
+sudo iptables -A INPUT -p tcp --dport 80 -j ACCEPT
+sudo iptables -A INPUT -p tcp --dport 443 -j ACCEPT
+Убедитесь в том, что теперь веб-трафик стабилен.
+\end{Verbatim}
+\end{minipage}
+
+Стенд: WSL2 с Ubuntu 20.04.6 LTS, iptables 1.8.4 (legacy), root. Второй хост~--- Windows с адресом \texttt{172.28.192.1}; проверки \texttt{curl}, \texttt{Test-NetConnection} и \texttt{ping} запускаются из Windows вызовом \texttt{cmd.exe} и \texttt{powershell.exe} прямо из сценария, поэтому вывод обеих сторон идёт подряд.
+
+\section{Теория}
+
+\subsection*{Политика и правила}
+
+У каждой встроенной цепочки есть политика (\texttt{ACCEPT} или \texttt{DROP}) и список правил. Пакет проходит список сверху вниз; первое правило, чьи условия совпали, выносит решение (\texttt{ACCEPT}, \texttt{DROP}, \texttt{REJECT}) или передаёт управление в другую цепочку. Если ни одно правило не совпало, применяется политика. Отсюда два способа закрыть хост:
+
+\begin{itemize}
+  \item \textbf{правило-заглушка} \texttt{-A INPUT -j DROP}~--- безусловный запрет в конце или начале списка. Работает сразу и полностью, но убивает и то, что нужно: разрешения, стоящие ниже, уже не действуют, а установленная сессия \texttt{ssh} обрывается;
+  \item \textbf{политика} \texttt{-P INPUT DROP} плюс явные \texttt{ACCEPT} для нужного. Это рабочая схема: сначала описывают, что разрешено, потом ставят политику, иначе можно потерять доступ к собственной машине.
+\end{itemize}
+
+\subsection*{Порядок и состояния}
+
+Если \texttt{ACCEPT} стоит ниже \texttt{DROP}, он не срабатывает никогда: до него не доходит очередь. Поэтому разрешения ставят раньше запрета, а политику меняют последней.
+
+Состояния соединений проверяются модулем \texttt{conntrack}. \texttt{ESTABLISHED}~--- пакет принадлежит уже установленному соединению, \texttt{RELATED}~--- новое соединение, связанное с существующим (например, FTP-данные или ICMP-ошибка), \texttt{NEW}~--- первый пакет соединения. Правило \texttt{-m state --state ESTABLISHED,RELATED -j ACCEPT} пропускает ответы на собственные запросы хоста, поэтому при политике \texttt{DROP} исходящие соединения продолжают работать без отдельного разрешения на каждый порт.
+
+\subsection*{DNS и loopback}
+
+Loopback нужен всегда: без \texttt{-i lo -j ACCEPT} ломается общение служб с собой через \texttt{127.0.0.1}, а на такой схеме работают, например, локальные резолверы. DNS разрешают по TCP и UDP в обе стороны, потому что ответ приходит с порта 53 на случайный порт клиента: условие \texttt{--sport 53} покрывает ответ, \texttt{--dport 53}~--- запрос.
+
+\subsection*{Почему снова своя цепочка}
+
+В этой WSL работают k3s и Docker: в \texttt{INPUT} у них 217 правил, а в \texttt{PREROUTING}~--- DNAT на службы кластера. Команда \texttt{iptables -F} снесла бы их и остановила кластер. Поэтому политика \texttt{DROP} имитируется внутри отдельной цепочки \texttt{LAB\_IN}: она подключается первой и заканчивается безусловным \texttt{DROP}, то есть ведёт себя как цепочка с политикой \texttt{DROP}, но не трогает чужие правила.
+
+\section{Опыт 1. Правила и политики до вмешательства}
+
+\noindent\textbf{Задание.} «Войдите в систему и определите IP-адрес вашего компьютера. Используйте утилиты ifconfig или ip. Кроме того, в дальнейшем понадобятся IP-адреса еще одного-двух компьютеров сети.», «Просмотрите текущие правила, установленные в iptables: sudo iptables -L (Сбрасываются правила sudo iptables -F)»
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ uname -sr
+Linux 5.15.167.4-microsoft-standard-WSL2
+$ iptables -V
+iptables v1.8.4 (legacy)
+IP WSL=172.28.205.49  шлюз (Windows)=172.28.192.1
+$ ss -tlnp | grep -E ":80|:8080"
+LISTEN  0  5  0.0.0.0:8080  0.0.0.0:*  users:(("python3",pid=32155,fd=3))
+
+$ iptables -L -n -v
+Chain INPUT (policy ACCEPT 24723 packets, 3973K bytes)
+ pkts bytes target     prot opt in out source     destination
+36799 6418K KUBE-ROUTER-INPUT  all  --  *  *  0.0.0.0/0   0.0.0.0/0
+    5   300 KUBE-PROXY-FIREWALL  all  --  *  *  0.0.0.0/0   0.0.0.0/0  ctstate NEW
+33947 5792K KUBE-NODEPORTS  all  --  *  *   0.0.0.0/0   0.0.0.0/0
+    5   300 KUBE-EXTERNAL-SERVICES  all  --  *  *  0.0.0.0/0  0.0.0.0/0  ctstate NEW
+
+Chain FORWARD (policy DROP 0 packets, 0 bytes)
+ pkts bytes target     prot opt in out source     destination
+    8   400 KUBE-ROUTER-FORWARD  all  --  *  *  0.0.0.0/0   0.0.0.0/0
+    4   240 DOCKER-USER  all  --  *  *   0.0.0.0/0   0.0.0.0/0
+
+$ iptables -t nat -L PREROUTING -n -v | head -6
+Chain PREROUTING (policy ACCEPT 27 packets, 3957 bytes)
+ pkts bytes target     prot opt in out source     destination
+  612 82411 KUBE-SERVICES  all  --  *  *  0.0.0.0/0   0.0.0.0/0
+   21  1403 CNI-HOSTPORT-DNAT  all  --  *  *  0.0.0.0/0  0.0.0.0/0
+\end{Verbatim}
+\end{minipage}
+
+Политики уже не «всё разрешено»: \texttt{INPUT}~--- \texttt{ACCEPT}, но \texttt{FORWARD}~--- \texttt{DROP}, и это важно для дальнейшего. Правила \texttt{INPUT} принадлежат k3s и Docker, а в \texttt{PREROUTING} стоит DNAT на службы кластера. На порту 8080 слушает \texttt{python3}~--- наш подконтрольный веб-сервер, по нему и проверяется блокировка.
+
+\section{Опыт 2. Цепочка LAB\_IN}
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ iptables -N LAB_IN; iptables -I INPUT 1 -j LAB_IN
+Chain INPUT (policy ACCEPT 0 packets, 0 bytes)
+num   pkts bytes target     prot opt in out source     destination
+1        0     0 LAB_IN  all  --  *  *  0.0.0.0/0  0.0.0.0/0
+2    36803 6418K KUBE-ROUTER-INPUT  all  --  *  *  0.0.0.0/0  0.0.0.0/0
+3        5   300 KUBE-PROXY-FIREWALL  all  --  *  *  0.0.0.0/0  0.0.0.0/0  ctstate NEW
+4    33951 5793K KUBE-NODEPORTS  all  --  *  *  0.0.0.0/0  0.0.0.0/0
+\end{Verbatim}
+\end{minipage}
+
+\section{Опыт 3. Полный запрет входящего трафика}
+
+\noindent\textbf{Задание.} «Введите правило, блокирующее весь входящий трафик на ваш компьютер. Блокировать весь приходящий трафик нужно в таблице filter (выбирается по умолчанию) цепочки INPUT: sudo iptables -A INPUT -j DROP», «Убедитесь, что весь трафик блокирован, например, по бездействию браузера, ping и др.»
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ iptables -A LAB_IN -j DROP
+$ iptables -L LAB_IN -n -v
+Chain LAB_IN (1 references)
+ pkts bytes target  prot opt in out source     destination
+    0     0 DROP    all  --  *  *   0.0.0.0/0  0.0.0.0/0
+
+$ Test-NetConnection -ComputerName 172.28.205.49 -Port 8080   (Windows)
+WARNING: TCP connect to (172.28.205.49 : 8080) failed
+False
+$ ping -n 4 172.28.205.49   (Windows)
+Request timed out.
+Request timed out.
+Request timed out.
+Request timed out.
+    Packets: Sent = 4, Received = 0, Lost = 4 (100% loss),
+
+$ iptables -L LAB_IN -n -v   (счётчики DROP)
+Chain LAB_IN (1 references)
+ pkts bytes target  prot opt in out source     destination
+ 2843  315K DROP    all  --  *  *   0.0.0.0/0  0.0.0.0/0
+\end{Verbatim}
+\end{minipage}
+
+Одно правило без условий отбросило всё: \texttt{Test-NetConnection} на 8080 вернул \texttt{False}, \texttt{ping} не получил ни одного ответа, а счётчик вырос до 2843 пакетов. Хост стал недоступен целиком, вместе с любыми разрешениями, которые стояли бы ниже: до них очередь не доходит.
+
+Отдельного объяснения требует то, что \texttt{curl} на порт 80 в этом опыте продолжал получать \texttt{404}: трафик к порту 80 подвергается DNAT в \texttt{PREROUTING} и уходит в под кластера, то есть проходит через \texttt{FORWARD}, а не через \texttt{INPUT}. Правило в \texttt{INPUT} на такой поток не влияет вообще~--- ни в этом опыте, ни в предыдущей работе, где счётчик правила \texttt{--dport 80} оставался нулевым.
+
+Это важный практический вывод: \emph{цель правила} должна соответствовать тому, как пакет маршрутизируется. Если служба стоит за DNAT, защищать её нужно в \texttt{FORWARD} или до DNAT, а не в \texttt{INPUT}.
+
+\section{Опыт 4. Политика DROP с точечными разрешениями}
+
+\noindent\textbf{Задание.} «Добавьте правила для фильтрации входящего трафика (с использованием целей DROP и ACCEPT) так, чтобы веб-трафик проходил, а остальной был блокирован. Вначале запретим весь трафик: sudo iptables -P INPUT DROP», «Разрешим трафик для loopback, чтобы внутренние сервисы нормально работали: sudo iptables -A INPUT -i lo -j ACCEPT», «Разрешим http и https: sudo iptables -A INPUT -p tcp --dport 80 -j ACCEPT sudo iptables -A INPUT -p tcp --dport 443 -j ACCEPT»
+
+Вместо безусловного запрета цепочка заполняется разрешениями, а запрет переносится в её конец~--- это и есть имитация \texttt{-P INPUT DROP}.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ iptables -F LAB_IN
+$ iptables -A LAB_IN -i lo -j ACCEPT
+$ iptables -A LAB_IN -p tcp -m state --state ESTABLISHED,RELATED -j ACCEPT
+$ iptables -A LAB_IN -p udp -m state --state ESTABLISHED,RELATED -j ACCEPT
+$ iptables -A LAB_IN -p tcp --dport 53 -j ACCEPT
+$ iptables -A LAB_IN -p tcp --sport 53 -j ACCEPT
+$ iptables -A LAB_IN -p udp --dport 53 -j ACCEPT
+$ iptables -A LAB_IN -p udp --sport 53 -j ACCEPT
+$ iptables -A LAB_IN -p tcp --dport 80 -j ACCEPT
+$ iptables -A LAB_IN -p tcp --dport 443 -j ACCEPT
+$ iptables -A LAB_IN -p tcp --dport 8080 -j ACCEPT
+$ iptables -A LAB_IN -p tcp -d 10.42.0.0/16 -j ACCEPT
+$ iptables -A LAB_IN -j DROP
+
+$ iptables -L LAB_IN -n -v --line-numbers
+Chain LAB_IN (1 references)
+num   pkts bytes target  prot opt in out source     destination
+1        0     0 ACCEPT  all  --  lo *   0.0.0.0/0  0.0.0.0/0
+2        0     0 ACCEPT  tcp  --  *  *   0.0.0.0/0  0.0.0.0/0  state RELATED,ESTABLISHED
+3        0     0 ACCEPT  udp  --  *  *   0.0.0.0/0  0.0.0.0/0  state RELATED,ESTABLISHED
+4        0     0 ACCEPT  tcp  --  *  *   0.0.0.0/0  0.0.0.0/0  tcp dpt:53
+5        0     0 ACCEPT  tcp  --  *  *   0.0.0.0/0  0.0.0.0/0  tcp spt:53
+6        0     0 ACCEPT  udp  --  *  *   0.0.0.0/0  0.0.0.0/0  udp dpt:53
+7        0     0 ACCEPT  udp  --  *  *   0.0.0.0/0  0.0.0.0/0  udp spt:53
+8        0     0 ACCEPT  tcp  --  *  *   0.0.0.0/0  0.0.0.0/0  tcp dpt:80
+9        0     0 ACCEPT  tcp  --  *  *   0.0.0.0/0  0.0.0.0/0  tcp dpt:443
+10       0     0 ACCEPT  tcp  --  *  *   0.0.0.0/0  0.0.0.0/0  tcp dpt:8080
+11       0     0 ACCEPT  tcp  --  *  *   0.0.0.0/0  10.42.0.0/16
+12       0     0 DROP    all  --  *  *   0.0.0.0/0  0.0.0.0/0
+\end{Verbatim}
+\end{minipage}
+
+Правило №11 разрешает трафик к адресам подов: без него DNAT-нутый поток к 80 был бы отброшен правилом №12, и веб-служба кластера перестала бы отвечать. Правило №12~--- тот же безусловный \texttt{DROP}, что и в предыдущем опыте, но теперь он стоит последним, поэтому разрешения работают.
+
+\section{Опыт 5. Проверки из Windows}
+
+\noindent\textbf{Задание.} «Убедитесь в том, что теперь веб-трафик стабилен.», «Проверьте наличие введенного правила в системе.»
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ curl -s -m 3 -I http://172.28.205.49:8080/   (разрешённый порт)
+HTTP/1.0 200 OK
+Server: SimpleHTTP/0.6 Python/3.8.10
+Content-type: text/html; charset=utf-8
+Content-Length: 1570
+
+$ curl -s -m 3 -I http://172.28.205.49:80/   (служба кластера за DNAT)
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+
+$ Test-NetConnection -ComputerName 172.28.205.49 -Port 22   (sshd слушает, но закрыт)
+WARNING: TCP connect to (172.28.205.49 : 22) failed
+False
+$ Test-NetConnection -ComputerName 172.28.205.49 -Port 2379   (etcd закрыт)
+WARNING: TCP connect to (172.28.205.49 : 2379) failed
+False
+$ ping -n 4 172.28.205.49   (ICMP не разрешён)
+Request timed out.
+Request timed out.
+Request timed out.
+Request timed out.
+    Packets: Sent = 4, Received = 0, Lost = 4 (100% loss),
+\end{Verbatim}
+\end{minipage}
+
+Картина ровно такая, как задумана политикой: разрешённый 8080 отвечает \texttt{200 OK}, порт 80 отвечает \texttt{404} (служба кластера доступна, но такого маршрута у неё нет), sshd на 22 не принимает соединений, хотя \texttt{ss -tlnp} показывает его слушающим, etcd на 2379 закрыт, ICMP не проходит. \texttt{False} в \texttt{Test-NetConnection} означает именно то, что нужно: TCP-соединение не установилось, и клиент не смог отличить фильтр от закрытого порта~--- для него это одинаковый отказ.
+
+\section{Опыт 6. Состояние ESTABLISHED и DNS}
+
+\noindent\textbf{Задание.} «Теперь разрешим те TCP и UDP соединения, которые сами создаем: sudo iptables -A INPUT -p tcp -m state --state ESTABLISHED,RELATED -j ACCEPT sudo iptables -A INPUT -p udp -m state --state ESTABLISHED,RELATED -j ACCEPT», «Разрешим работу DNS-сервиса: sudo iptables -A INPUT -p tcp --dport 53 -j ACCEPT sudo iptables -A INPUT -p tcp --sport 53 -j ACCEPT sudo iptables -A INPUT -p udp --dport 53 -j ACCEPT sudo iptables -A INPUT -p udp --sport 53 -j ACCEPT»
+
+Исходящее соединение с WSL на порт 80 Windows проходит при политике запрета, потому что ответ подпадает под правило №2.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ curl -s -m 3 -o /dev/null -w "HTTP %{http_code}" http://172.28.192.1/
+HTTP 404
+$ iptables -L LAB_IN -n -v | grep -E "ESTABLISHED|dpt:80"
+   11   606 ACCEPT  tcp  --  *  *  0.0.0.0/0  0.0.0.0/0  state RELATED,ESTABLISHED
+    0     0 ACCEPT  udp  --  *  *  0.0.0.0/0  0.0.0.0/0  state RELATED,ESTABLISHED
+    0     0 ACCEPT  tcp  --  *  *  0.0.0.0/0  0.0.0.0/0  tcp dpt:80
+    0     0 ACCEPT  tcp  --  *  *  0.0.0.0/0  0.0.0.0/0  tcp dpt:8080
+
+$ getent hosts example.com
+2a06:98c1:3123:8000:: example.com
+2a06:98c1:3122:8000:: example.com
+\end{Verbatim}
+\end{minipage}
+
+Счётчик 11 пакетов на правиле \texttt{ESTABLISHED}~--- это ответы Windows на наш запрос. Ни правило №8 (\texttt{--dport 80}), ни №10 (\texttt{--dport 8080}) не участвовали: они относятся к входящим соединениям, а тут соединение исходящее, и обратные пакеты ловит именно \texttt{ESTABLISHED}. Без этого правила при политике \texttt{DROP} перестали бы работать все исходящие соединения~--- и загрузка страниц, и обновления пакетов.
+
+Разрешение DNS проверено отдельно: \texttt{getent hosts} вернул адреса, то есть запросы уходят и ответы приходят. В этой WSL резолвер слушает \texttt{127.0.0.53}, поэтому фактически сработало правило \texttt{-i lo}, а правила про порт 53 остаются нужны в схеме, где резолвер внешний: тогда ответ приходит с порта 53 на случайный порт клиента, и его покрывает условие \texttt{--sport 53}.
+
+\section{Опыт 7. Возврат исходного состояния}
+
+\noindent\textbf{Задание.} «Никогда не сохраняйте вводимые правила командами типа save .», «Результаты выполнения ваших команд, а также последствия применения вводимых вами правил протоколируйте в отчете о лабораторной работе.»
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ iptables -S
+-P INPUT ACCEPT
+-P FORWARD DROP
+-P OUTPUT ACCEPT
+-N DOCKER
+-N DOCKER-BRIDGE
+-N DOCKER-CT
+...
+\end{Verbatim}
+\end{minipage}
+
+Цепочка \texttt{LAB\_IN} удалена, политики вернулись к исходным (\texttt{INPUT ACCEPT}, \texttt{FORWARD DROP}, \texttt{OUTPUT ACCEPT}), правила k3s и Docker не тронуты. Сразу после снятия правил порт 8080 снова отвечает, а \texttt{ping} проходит, то есть наблюдавшаяся недоступность была следствием наших правил, а не сбоя сети.
+
+\section{Выводы}
+
+\begin{enumerate}
+  \item Полный запрет одним правилом \texttt{-A LAB\_IN -j DROP} работает мгновенно и полностью: \texttt{Test-NetConnection} возвращает \texttt{False}, \texttt{ping} теряет 100\% пакетов, счётчик насчитывает 2843 отброшенных пакета. Но он же отрезает и то, что нужно, поэтому как постоянная конфигурация непригоден.
+  \item Политика запрета с разрешениями даёт управляемый результат: 8080 отвечает \texttt{200 OK}, 22 и 2379 не отвечают, ICMP не проходит. Один и тот же безусловный \texttt{DROP} работает по-разному в зависимости от позиции: в начале он рубит всё, в конце~--- только неразрешённое.
+  \item \texttt{ESTABLISHED,RELATED} нужен для исходящих соединений: при политике \texttt{DROP} ответы на свои запросы иначе отбрасываются. В опыте 11 пакетов ответа прошли именно по этому правилу, а не по правилам портов.
+  \item Loopback обязателен: локальный резолвер на \texttt{127.0.0.53} работает только потому, что \texttt{-i lo -j ACCEPT} стоит первым. Без этого правила разваливается разрешение имён, даже если правила про порт 53 на месте.
+  \item Направление пакета определяется маршрутом, а не портом. Служба за DNAT (порт 80 в этой WSL) обрабатывается в \texttt{FORWARD}, поэтому правило в \texttt{INPUT} на неё не влияет: счётчик остаётся нулевым, а клиент получает ответ. Защищать такую службу нужно в \texttt{FORWARD} или до DNAT.
+  \item Для клиента \texttt{DROP} и закрытый порт неразличимы: в обоих случаях \texttt{Test-NetConnection} показывает \texttt{False}, а \texttt{curl} молчит до таймаута. Отличает их только поведение на стороне сервера~--- счётчики правил и журналы.
+  \item Все опыты выполнены в отдельной цепочке, поэтому 217 правил k3s и Docker остались нетронутыми, а исходное состояние восстановлено удалением одной цепочки. Команда \texttt{iptables -F} в такой системе недопустима: она снесли бы маршрутизацию кластера.
+\end{enumerate}
+
+\end{document}

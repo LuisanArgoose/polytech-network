@@ -1,0 +1,67 @@
+# пересоздание таблицы сбрасывает счётчики метра ct count
+
+$ bash connlimit.sh reset
+conntrack v1.4.5 (conntrack-tools): connection tracking table has been emptied.
+=== После сброса ===
+таблицы limit_lab нет
+правил connlimit нет
+
+$ bash connlimit.sh install
+conntrack v1.4.5 (conntrack-tools): connection tracking table has been emptied.
+=== Правила nftables ===
+table ip limit_lab {
+	chain input {
+		type filter hook input priority filter; policy accept;
+		tcp dport 22 ct state new meter ssh_per_ip size 65535 { ip saddr ct count over 3  } counter packets 0 bytes 0 reject
+		tcp dport 1066 ct state new meter port_per_ip size 65535 { ip saddr ct count over 2  } counter packets 0 bytes 0 reject
+	}
+}
+
+$ nft list table ip limit_lab
+table ip limit_lab {
+	chain input {
+		type filter hook input priority filter; policy accept;
+		tcp dport 22 ct state new meter ssh_per_ip size 65535 { ip saddr ct count over 3  } counter packets 0 bytes 0 reject
+		tcp dport 1066 ct state new meter port_per_ip size 65535 { ip saddr ct count over 2  } counter packets 0 bytes 0 reject
+	}
+}
+
+# свой сервер на порту 1066: backlog 16, лимита на уровне приложения нет
+$ python3 sock_server.py --port 1066 --backlog 16 &
+
+$ ss -tlnp | grep ':1066'
+LISTEN    0         16                127.0.0.1:1066             0.0.0.0:*       users:(("python3",pid=1865,fd=3))                                              
+
+$ sleep 30 | nc 127.0.0.1 1066 &   (два клиента в фоне)
+ACK
+ACK
+
+--- установленные соединения на порт 1066 ---
+
+$ ss -tn state established '( sport = :1066 )'
+Recv-Q    Send-Q       Local Address:Port       Peer Address:Port    Process    
+0         0                127.0.0.1:1066          127.0.0.1:44250              
+0         0                127.0.0.1:1066          127.0.0.1:44240              
+
+--- третий клиент ---
+$ nc -v -w 3 127.0.0.1 1066 < /dev/null
+nc: connect to 127.0.0.1 port 1066 (tcp) failed: Connection refused
+[exit=1]
+
+--- счётчик отклонённых ---
+
+$ nft list table ip limit_lab
+table ip limit_lab {
+	chain input {
+		type filter hook input priority filter; policy accept;
+		tcp dport 22 ct state new meter ssh_per_ip size 65535 { ip saddr ct count over 3  } counter packets 0 bytes 0 reject
+		tcp dport 1066 ct state new meter port_per_ip size 65535 { ip saddr ct count over 2  } counter packets 1 bytes 60 reject
+	}
+}
+
+--- журнал сервера ---
+слушаю 127.0.0.1:1066, backlog 16, лимит нет
+принят 127.0.0.1:44240, активно 1
+принят 127.0.0.1:44250, активно 2
+
+# --- конец секции 04 ---

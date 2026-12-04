@@ -1,0 +1,82 @@
+$ date '+%Y-%m-%d %H:%M %Z'
+2026-11-27 14:02 MSK
+
+$ uname -sr
+Linux 5.15.167.4-microsoft-standard-WSL2
+
+$ grep PRETTY_NAME /etc/os-release
+PRETTY_NAME="Ubuntu 20.04.6 LTS"
+
+$ nft --version
+nftables v0.9.3 (Topsy)
+
+$ iptables --version
+iptables v1.8.4 (legacy)
+
+$ conntrack --version | head -n 1
+conntrack v1.4.5 (conntrack-tools)
+
+$ nc -h 2>&1 | head -n 1
+OpenBSD netcat (Debian patchlevel 1.206-1ubuntu1)
+
+$ ssh -V
+OpenSSH_8.2p1 Ubuntu-4ubuntu0.13, OpenSSL 1.1.1f  31 Mar 2020
+
+--- sshd ---
+
+$ systemctl is-active ssh
+active
+
+$ ss -tlnp | grep ':22'
+LISTEN    0         128                 0.0.0.0:22               0.0.0.0:*       users:(("sshd",pid=435,fd=3))                                                  
+LISTEN    0         128                    [::]:22                  [::]:*       users:(("sshd",pid=435,fd=4))                                                  
+
+$ sshd -T | grep -E '^(port|passwordauthentication|pubkeyauthentication|permitrootlogin)'
+port 22
+permitrootlogin without-password
+pubkeyauthentication yes
+passwordauthentication yes
+
+--- лимиты и параметры стека ---
+
+$ echo "soft nofile = $(ulimit -Sn), hard nofile = $(ulimit -Hn)"
+soft nofile = 1024, hard nofile = 1048576
+
+$ echo "fs.file-max = $(cat /proc/sys/fs/file-max)"
+fs.file-max = 9223372036854775807
+
+$ sysctl net.ipv4.tcp_syncookies net.ipv4.tcp_max_syn_backlog net.core.somaxconn
+net.ipv4.tcp_syncookies = 1
+net.ipv4.tcp_max_syn_backlog = 2048
+net.core.somaxconn = 4096
+
+$ echo "nf_conntrack_max   = $(cat /proc/sys/net/netfilter/nf_conntrack_max)"
+nf_conntrack_max   = 1048576
+
+$ echo "nf_conntrack_count = $(cat /proc/sys/net/netfilter/nf_conntrack_count)"
+nf_conntrack_count = 357
+
+$ command -v nginx || echo "не установлено"
+не установлено
+
+$ command -v fail2ban-client || echo "не установлено"
+не установлено
+
+$ command -v ddos-deflate || echo "не установлено"
+не установлено
+
+--- исходное состояние фильтров ---
+
+$ nft list ruleset
+
+$ iptables -L INPUT -n -v
+Chain INPUT (policy ACCEPT 652 packets, 401K bytes)
+ pkts bytes target     prot opt in     out     source               destination         
+ 4070 3462K KUBE-ROUTER-INPUT  all  --  *      *       0.0.0.0/0            0.0.0.0/0            /* kube-router netpol - 4IA2OSFRMVNDXBVV */
+   11   660 KUBE-PROXY-FIREWALL  all  --  *      *       0.0.0.0/0            0.0.0.0/0            ctstate NEW /* kubernetes load balancer firewall */
+ 4070 3462K KUBE-NODEPORTS  all  --  *      *       0.0.0.0/0            0.0.0.0/0            /* kubernetes health check service ports */
+   11   660 KUBE-EXTERNAL-SERVICES  all  --  *      *       0.0.0.0/0            0.0.0.0/0            ctstate NEW /* kubernetes externally-visible service portals */
+ 4070 3462K KUBE-FIREWALL  all  --  *      *       0.0.0.0/0            0.0.0.0/0           
+    0     0 ACCEPT     all  --  *      *       0.0.0.0/0            0.0.0.0/0            /* KUBE-ROUTER rule to explicitly ACCEPT traffic that comply to network policies */ mark match 0x20000/0x20000
+
+# --- конец секции 01 ---

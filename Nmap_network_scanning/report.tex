@@ -1,0 +1,535 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage[russian]{babel}
+\setmainfont{Times New Roman}
+\setmonofont{Consolas}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{fancyvrb}
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,columns=fullflexible,keepspaces=true,frame=single,tabsize=2}
+\fvset{fontsize=\footnotesize,frame=single,tabsize=2}
+\setlength{\emergencystretch}{2em}
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{0.5cm}
+  {\normalsize Министерство науки и высшего образования Российской Федерации\par}
+  \vspace{0.6cm}
+  {\normalsize Санкт-Петербургский политехнический университет Петра Великого\par}
+  {\normalsize Институт компьютерных наук и кибербезопасности\par}
+  {\normalsize Высшая школа программной инженерии\par}
+  \vspace{2.5cm}
+  {\large Отчёт по лабораторной работе\par}
+  \vspace{0.4cm}
+  {\Large\bfseries Аудит сети сканером Nmap\par}
+  \vspace{1.2cm}
+  {\normalsize Направление подготовки 09.03.04 «Программная инженерия»\par}
+  {\normalsize Дисциплина «Сети и телекоммуникации»\par}
+  \vfill
+  \begin{tabular}{@{}ll@{}}
+    Выполнил:      & Лузан Р. Д.   \\[0.4em]
+    Группа:        & 5130904/40321 \\[0.4em]
+    Преподаватель: & Шмаков В. Э.  \\
+  \end{tabular}
+  \vfill
+  {\normalsize Санкт-Петербург\\ 2026\par}
+\end{titlepage}
+
+\section{Задание}
+
+Текст задания из методички (скопирован дословно):
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+Для лабораторных работ:
+Организуйте с помощью утилиты Nmap сканирование сегмента сети.
+Используйте всевозможные режимы сканирования для получения как
+можно более подробной информации о сегменте сети и о хостах,
+применяя различные опции, направляя вывод на консоль или в файл
+(с последующей фильтрацией), применяя временные параметры
+(расписания сканирования) и т.д.
+\end{Verbatim}
+\end{minipage}
+
+Стенд: WSL2 с Ubuntu 20.04.6 LTS, сканирование ведётся из WSL, цель~--- Windows-хост, который виден как шлюз по умолчанию. Дополнительно сканируется сама WSL, потому что на ней работают службы (sshd, k3s, http.server), и на её примере хорошо видно различие состояний \texttt{open}, \texttt{filtered} и \texttt{closed}.
+
+\section{Теория}
+
+\subsection*{Состояния портов}
+
+\begin{center}
+\begin{tabular}{@{}lp{9.6cm}@{}}
+\toprule
+Состояние & Что означает ответ цели \\
+\midrule
+open & цель ответила, служба принимает соединения \\
+closed & цель ответила отказом (\texttt{RST}), службы на порту нет, но хост достижим \\
+filtered & ответа нет: пакет отброшен фильтром, и сканер не знает, открыт порт или нет \\
+open|filtered & для UDP: ответа нет, потому что служба молчит, а не потому что порт закрыт \\
+unfiltered & порт доступен, но открыт ли он, не установлено (ответ на ACK при \texttt{-sA}) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Различие \texttt{closed} и \texttt{filtered} принципиально: \texttt{closed} означает, что пакет дошёл и хост жив, а \texttt{filtered}~--- что пакет пропал, и причина может быть как в межсетевом экране на хосте, так и в фильтре на пути.
+
+\subsection*{SYN и TCP connect}
+
+\texttt{-sS} строит пакет с флагом SYN самостоятельно и смотрит на ответ: \texttt{SYN/ACK}~--- порт открыт, \texttt{RST}~--- закрыт, тишина~--- фильтр. Полное TCP-соединение не устанавливается, поэтому в журналах приложения подключения не остаётся. Из-за ручного формирования пакетов нужны права root (в Linux~--- \texttt{CAP\_NET\_RAW}).
+
+\texttt{-sT} пользуется обычным системным вызовом \texttt{connect()}: соединение устанавливается целиком и тут же закрывается. Права root не нужны, но каждая проверка порождает запись в журналах службы, и работает это только для TCP.
+
+\subsection*{Почему UDP медленный}
+
+Протокол UDP не подтверждает доставку. Открытый порт часто молчит, закрытый отвечает \texttt{ICMP port unreachable}, но многие фильтры и хосты ограничивают частоту ICMP. Поэтому сканеру приходится ждать таймаута и повторять попытку, и время растёт не от числа портов, а от терпения сканера. Отсюда массовое \texttt{open|filtered} в выводе.
+
+\subsection*{NSE}
+
+NSE~--- это Lua-скрипты, которые подключаются к обнаруженным службам и проверяют не только факт открытого порта, но и поведение приложения: заголовки HTTP, способы аутентификации ssh, версии и известные ошибки. Скрипты выбираются флагом \texttt{--script}, а \texttt{-A} включает набор скриптов по умолчанию вместе с определением версий и ОС.
+
+\section{Опыт 1. Окружение и живые хосты}
+
+\noindent\textbf{Задание.} «Организуйте с помощью утилиты Nmap сканирование сегмента сети.»
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ date "+%Y-%m-%d %H:%M %Z"
+2026-11-27 16:19 MSK
+$ uname -sr
+Linux 5.15.167.4-microsoft-standard-WSL2
+$ grep PRETTY_NAME /etc/os-release
+PRETTY_NAME="Ubuntu 20.04.6 LTS"
+$ nmap --version
+Nmap version 7.80 ( https://nmap.org )
+Platform: x86_64-pc-linux-gnu
+$ ip -4 addr show eth0
+2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 state UP
+    inet 172.28.205.49/20 brd 172.28.207.255 scope global eth0
+$ ip route
+default via 172.28.192.1 dev eth0 proto kernel
+10.42.0.0/24 dev cni0 proto kernel scope link src 10.42.0.1 linkdown
+172.17.0.0/16 dev docker0 proto kernel scope link src 172.17.0.1 linkdown
+172.18.0.0/16 dev docker_gwbridge proto kernel scope link src 172.18.0.1 linkdown
+172.28.192.0/20 dev eth0 proto kernel scope link src 172.28.205.49
+WSL_IP=172.28.205.49  WINDOWS_HOST=172.28.192.1
+\end{Verbatim}
+\end{minipage}
+
+Шлюз по умолчанию в NAT-режиме WSL2~--- это и есть Windows-хост, поэтому его адрес \texttt{172.28.192.1} используется как адрес цели. В таблице маршрутов видны ещё три интерфейса (\texttt{cni0}, \texttt{docker0}, \texttt{docker\_gwbridge}) со статусом \texttt{linkdown}: они принадлежат контейнерным сетям, поднятым на этой же машине, и в сканировании не участвуют.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ nmap -sn 172.28.192.0/24
+Starting Nmap 7.80 ( https://nmap.org ) at 2026-11-27 16:19 MSK
+Nmap scan report for 172.28.192.1
+Host is up (0.00014s latency).
+MAC Address: 00:15:5D:19:8D:AD (Microsoft)
+Nmap done: 256 IP addresses (1 host up) scanned in 16.86 seconds
+
+$ nmap -sn 172.28.205.0/24
+Starting Nmap 7.80 ( https://nmap.org ) at 2026-11-27 16:19 MSK
+Nmap scan report for 172.28.205.49
+Host is up.
+Nmap done: 256 IP addresses (1 host up) scanned in 10.73 seconds
+\end{Verbatim}
+\end{minipage}
+
+Обнаружение хостов идёт без сканирования портов: \texttt{-sn} отправляет эхо-запрос, TCP SYN на 443, TCP ACK на 80 и ARP-запрос, и считает хост живым по любому ответу. В обеих подсетях найден ровно один узел: сеть \texttt{172.28.192.0/24} занимает Windows-хост, а \texttt{172.28.205.0/24}~--- сама WSL; остальные адреса диапазона выданы Hyper-V и молчат.
+
+Для хоста \texttt{172.28.192.1} сканер напечатал MAC-адрес, а для \texttt{172.28.205.49}~--- нет. MAC виден только для узлов в том же широковещательном домене, и то, что он получен, подтверждает: Windows-хост отвечает по ARP и находится в одной локальной сети с WSL, а не за маршрутизатором.
+
+\section{Опыт 2. SYN и TCP connect на одном и том же хосте}
+
+\noindent\textbf{Задание.} «Используйте всевозможные режимы сканирования для получения как можно более подробной информации о сегменте сети и о хостах»
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ time nmap -sS -T4 --top-ports 100 172.28.192.1
+Starting Nmap 7.80 ( https://nmap.org ) at 2026-11-27 16:19 MSK
+Nmap scan report for 172.28.192.1
+Host is up (0.00023s latency).
+Not shown: 95 filtered ports
+PORT     STATE SERVICE
+80/tcp   open  http
+135/tcp  open  msrpc
+139/tcp  open  netbios-ssn
+445/tcp  open  microsoft-ds
+7070/tcp open  realserver
+MAC Address: 00:15:5D:19:8D:AD (Microsoft)
+
+Nmap done: 1 IP address (1 host up) scanned in 15.07 seconds
+real    0m15.103s
+
+$ time nmap -sT --top-ports 100 172.28.192.1
+Starting Nmap 7.80 ( https://nmap.org ) at 2026-11-27 16:19 MSK
+Nmap scan report for 172.28.192.1
+Host is up (0.00023s latency).
+Not shown: 95 filtered ports
+PORT     STATE SERVICE
+80/tcp   open  http
+135/tcp  open  msrpc
+139/tcp  open  netbios-ssn
+445/tcp  open  microsoft-ds
+7070/tcp open  realserver
+MAC Address: 00:15:5D:19:8D:AD (Microsoft)
+
+Nmap done: 1 IP address (1 host up) scanned in 15.02 seconds
+real    0m15.090s
+\end{Verbatim}
+\end{minipage}
+
+Оба режима дали одинаковый набор портов и почти одинаковое время, потому что на этом хосте результат определяется не способом проверки, а фильтром: 95 портов из 100 не ответили вообще, и время задаёт ожидание ответа по отфильтрованным портам, а не число отправленных пакетов.
+
+Различие видно на хосте без фильтра. На самой WSL (опыт 3) SYN-сканирование всех 65535 портов заняло 1.11 с: на закрытый порт приходит \texttt{RST}, и ожидания не возникает. Второе различие~--- в том, что \texttt{-sT} работает без прав root, но требует установления полного соединения, поэтому каждая проверка попадает в журналы службы; \texttt{-sS} в журнал приложения не попадает, так как трёх шага рукопожатия не завершает.
+
+Порты \texttt{135}, \texttt{139}, \texttt{445} и \texttt{7070} на Windows-хосте открыты, а \texttt{3389} в опыте 6 оказался \texttt{filtered}: брандмауэр хоста разрешает только часть служб, остальные отбрасывает.
+
+\section{Опыт 3. Полный обход портов на WSL}
+
+\noindent\textbf{Задание.} «Используйте всевозможные режимы сканирования для получения как можно более подробной информации о сегменте сети и о хостах, применяя различные опции»
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ nmap -sS -p- --min-rate 2000 172.28.205.49
+Starting Nmap 7.80 ( https://nmap.org ) at 2026-11-27 16:20 MSK
+Nmap scan report for 172.28.205.49
+Host is up (0.0000030s latency).
+Not shown: 65526 closed ports
+PORT      STATE    SERVICE
+22/tcp    open     ssh
+80/tcp    filtered http
+443/tcp   filtered https
+2379/tcp  open     etcd-client
+2380/tcp  open     etcd-server
+6443/tcp  open     sun-sr-https
+10250/tcp open     unknown
+31570/tcp filtered unknown
+32737/tcp filtered unknown
+
+Nmap done: 1 IP address (1 host up) scanned in 1.11 seconds
+\end{Verbatim}
+\end{minipage}
+
+В одном выводе встретились все три состояния. Порты \texttt{22}, \texttt{2379}, \texttt{2380}, \texttt{6443} и \texttt{10250} открыты~--- это sshd и порты k3s (API-сервер, etcd, kubelet). Порты \texttt{80}, \texttt{443}, \texttt{31570} и \texttt{32737} отфильтрованы, хотя на 80 и 443 никто не слушает. Причина в том, что в этой WSL работают правила iptables от k3s и Docker: часть трафика отбрасывается цепочками \texttt{KUBE-*} и \texttt{DOCKER-*}, поэтому пакет не доходит до сокета и сканер видит тишину, а не отказ. Состояние \texttt{filtered} на порту без службы~--- прямое доказательство того, что отказ и фильтрация выглядят для сканера по-разному.
+
+Флаг \texttt{--min-rate 2000} задаёт нижнюю границу скорости: сканер обязан отправлять не меньше 2000 пакетов в секунду, и именно поэтому 65535 портов проверены за 1.11 с. Без этого флага полный обход занял бы минуты, так как Nmap по умолчанию экономит трафик и растягивает отправку между группами портов.
+
+\section{Опыт 4. UDP-сканирование}
+
+\noindent\textbf{Задание.} «Используйте всевозможные режимы сканирования для получения как можно более подробной информации о сегменте сети и о хостах, применяя различные опции»
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ time nmap -sU --top-ports 20 172.28.192.1
+Starting Nmap 7.80 ( https://nmap.org ) at 2026-11-27 16:20 MSK
+Nmap scan report for 172.28.192.1
+Host is up (0.00016s latency).
+
+PORT      STATE         SERVICE
+53/udp    open|filtered domain
+67/udp    open|filtered dhcps
+68/udp    open|filtered dhcpc
+69/udp    open|filtered tftp
+123/udp   open|filtered ntp
+135/udp   open|filtered msrpc
+137/udp   open          netbios-ns
+138/udp   open|filtered netbios-dgm
+139/udp   open|filtered netbios-ssn
+161/udp   open|filtered snmp
+162/udp   open|filtered snmptrap
+445/udp   open|filtered microsoft-ds
+500/udp   open|filtered isakmp
+514/udp   open|filtered syslog
+520/udp   open|filtered route
+631/udp   open|filtered ipp
+1434/udp  open|filtered ms-sql-m
+1900/udp  open|filtered upnp
+4500/udp  open|filtered nat-t-ike
+49152/udp open|filtered unknown
+MAC Address: 00:15:5D:19:8D:AD (Microsoft)
+
+Nmap done: 1 IP address (1 host up) scanned in 14.88 seconds
+real    0m14.941s
+\end{Verbatim}
+\end{minipage}
+
+Из двадцати портов определён ровно один, \texttt{137/udp netbios-ns}: служба NetBIOS Name Service действительно ответила. Остальные девятнадцать получили \texttt{open|filtered}~--- это не ошибка сканера, а свойство протокола. Открытый UDP-порт часто не отвечает на пустой пакет, закрытый отвечает \texttt{ICMP port unreachable}, но брандмауэр Windows либо не пропускает эти ICMP наружу, либо ограничивает их частоту, и сканер не может отличить <<открыт и молчит>> от <<отброшен>>.
+
+Отсюда и время: 14.88 с на 20 портов, тогда как SYN-скан 100 портов TCP занял 15.07 с. Скорость UDP-скана определяется не числом портов, а числом повторных попыток и таймаутом на каждый молчащий порт. Флаг \texttt{--min-rate} здесь помогает хуже, потому что узкое место~--- ожидание ответа, а не отправка.
+
+\section{Опыт 5. Служба-цель и определение версий}
+
+\noindent\textbf{Задание.} «Используйте всевозможные режимы сканирования для получения как можно более подробной информации о сегменте сети и о хостах, применяя различные опции»
+
+Чтобы было что определять, на WSL поднят веб-сервер на 8080.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ ss -tlnp
+State   Recv-Q  Send-Q  Local Address:Port   Process
+LISTEN  0       5       0.0.0.0:8080         users:(("python3",pid=8865,fd=3))
+LISTEN  0       4096    127.0.0.1:2379       users:(("k3s-server",pid=437,fd=20))
+LISTEN  0       4096    172.28.205.49:2379  users:(("k3s-server",pid=437,fd=21))
+LISTEN  0       128     0.0.0.0:22           users:(("sshd",pid=431,fd=3))
+LISTEN  0       4096    127.0.0.53%lo:53     users:(("systemd-resolve",pid=324,fd=13))
+LISTEN  0       4096    *:6443                users:(("k3s-server",pid=437,fd=7))
+LISTEN  0       4096    *:10250               users:(("k3s-server",pid=437,fd=192))
+$ curl -s -D - -o /dev/null http://127.0.0.1:8080/
+HTTP/1.0 200 OK
+Server: SimpleHTTP/0.6 Python/3.8.10
+Date: Fri, 27 Nov 2026 13:28:57 GMT
+Content-type: text/html; charset=utf-8
+Content-Length: 1310
+\end{Verbatim}
+\end{minipage}
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ time nmap -A -O 172.28.205.49
+Starting Nmap 7.80 ( https://nmap.org ) at 2026-11-27 16:28 MSK
+Nmap scan report for 172.28.205.49
+Host is up (0.000065s latency).
+Not shown: 996 closed ports
+PORT     STATE    SERVICE VERSION
+22/tcp   open     ssh     OpenSSH 8.2p1 Ubuntu 4ubuntu0.13 (Ubuntu Linux; protocol 2.0)
+80/tcp   filtered http
+443/tcp  filtered https
+8080/tcp open     http    SimpleHTTPServer 0.6 (Python 3.8.10)
+|_http-server-header: SimpleHTTP/0.6 Python/3.8.10
+|_http-title: Directory listing for /
+Device type: general purpose
+Running: Linux 2.6.X
+OS CPE: cpe:/o:linux:linux_kernel:2.6.32
+OS details: Linux 2.6.32
+Network Distance: 0 hops
+Service Info: OS: Linux; CPE: cpe:/o:linux:linux_kernel
+
+Nmap done: 1 IP address (1 host up) scanned in 9.19 seconds
+real    0m9.216s
+\end{Verbatim}
+\end{minipage}
+
+Флаг \texttt{-A} включает сразу определение версий, определение ОС, трассировку и набор NSE-скриптов по умолчанию, поэтому вывод содержит и версию sshd, и заголовок \texttt{Server} веб-сервера, и предположение о ядре. Версия \texttt{SimpleHTTPServer 0.6 (Python 3.8.10)} получена именно скриптами: TCP connect сам по себе версию не сообщает, а \texttt{http-server-header} читает её из ответа сервера.
+
+Определение ОС по локальному адресу дало \texttt{Linux 2.6.32} при реальном ядре 5.15. Причина в том, что \texttt{Network Distance: 0 hops}: сканируется собственный адрес по петлевому интерфейсу, и все признаки, по которым Nmap различает ядра, до неузнаваемости искажены локальным стеком. Это хороший пример того, что вывод \texttt{OS details}~--- именно предположение, и на локальном хосте оно недостоверно.
+
+\section{Опыт 6. Определение ОС Windows-хоста}
+
+\noindent\textbf{Задание.} «Используйте всевозможные режимы сканирования для получения как можно более подробной информации о сегменте сети и о хостах, применяя различные опции»
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ time nmap -O --osscan-guess -p 80,135,139,445,3389 172.28.192.1
+Starting Nmap 7.80 ( https://nmap.org ) at 2026-11-27 16:29 MSK
+Nmap scan report for 172.28.192.1
+Host is up (0.00038s latency).
+
+PORT     STATE    SERVICE
+80/tcp   open     http
+135/tcp  open     msrpc
+139/tcp  open     netbios-ssn
+445/tcp  open     microsoft-ds
+3389/tcp filtered ms-wbt-server
+MAC Address: 00:15:5D:19:8D:AD (Microsoft)
+Warning: OSScan results may be unreliable because we could not find
+at least 1 open and 1 closed port
+Aggressive OS guesses: Microsoft Windows 10 (94%),
+Microsoft Windows Server 2008 SP1 (91%),
+Microsoft Windows 10 1511 - 1607 (88%),
+Microsoft Windows Phone 7.5 or 8.0 (88%),
+Microsoft Windows Server 2016 (87%),
+Microsoft Windows 7 Professional or Windows 8 (87%)
+No exact OS matches for host (test conditions non-ideal).
+Network Distance: 1 hop
+
+Nmap done: 1 IP address (1 host up) scanned in 18.74 seconds
+real    0m18.819s
+\end{Verbatim}
+\end{minipage}
+
+Точного совпадения нет, и сканер сам объясняет причину: нужен хотя бы один открытый и один закрытый порт, а все проверенные порты либо открыты, либо отфильтрованы~--- закрытых нет. Для определения ядра Nmap сравнивает реакцию на редко используемые комбинации флагов и параметров (окна, опции TCP, TTL, поведение при фрагментации), а на все такие пакеты брандмауэр Windows не отвечает. Поэтому остаются только предположения по косвенным признакам, и лучшее из них~--- \texttt{Microsoft Windows 10} с вероятностью 94\%.
+
+Флаг \texttt{--osscan-guess} разрешает печатать близкие варианты вместо отказа, но не повышает их достоверность. Расстояние в один переход (\texttt{1 hop}) подтверждает, что хост находится за шлюзом по умолчанию, то есть это действительно Windows-машина, а не WSL.
+
+\section{Опыт 7. Три формата вывода}
+
+\noindent\textbf{Задание.} «направляя вывод на консоль или в файл (с последующей фильтрацией)»
+
+Один и тот же скан записан сразу в три файла.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ nmap -sS -p 22,80,445,2379,6443,8080 172.28.205.49 \
+      -oX scan.xml -oG scan.gnmap -oN scan.nmap
+
+$ grep -o 'portid="[0-9]*"' scan.xml
+portid="22"
+portid="80"
+portid="445"
+portid="2379"
+portid="6443"
+portid="8080"
+
+$ grep 'Ports:' scan.gnmap
+Host: 172.28.205.49 ()  Ports: 22/open/tcp//ssh///,
+80/filtered/tcp//http///, 445/closed/tcp//microsoft-ds///,
+2379/open/tcp//etcd-client///, 6443/open/tcp//sun-sr-https///,
+8080/open/tcp//http-proxy///
+
+$ cat scan.nmap
+# Nmap 7.80 scan initiated Fri Nov 27 16:29:25 2026 as:
+nmap -sS -p 22,80,445,2379,6443,8080 -oX /tmp/nmap_lab/scan.xml
+-oG /tmp/nmap_lab/scan.gnmap -oN /tmp/nmap_lab/scan.nmap 172.28.205.49
+Nmap scan report for 172.28.205.49
+Host is up (0.000012s latency).
+
+PORT     STATE    SERVICE
+22/tcp   open     ssh
+80/tcp   filtered http
+445/tcp  closed   microsoft-ds
+2379/tcp open     etcd-client
+6443/tcp open     sun-sr-https
+8080/tcp open     http-proxy
+
+# Nmap done at Fri Nov 27 16:29:27 2026 -- 1 IP address (1 host up)
+scanned in 1.37 seconds
+\end{Verbatim}
+\end{minipage}
+
+\begin{center}
+\begin{tabular}{@{}lp{5.4cm}p{4.4cm}@{}}
+\toprule
+Формат & Что даёт & Чем удобен \\
+\midrule
+\texttt{-oN} & тот же текст, что виден на экране & читать глазами, приложить к отчёту \\
+\texttt{-oX} & XML с атрибутами \texttt{portid}, \texttt{state}, \texttt{service} & разбор в скриптах и импорт в сканеры уязвимостей \\
+\texttt{-oG} & одна строка на хост, поля через слэши & \texttt{grep}, \texttt{awk}, быстрые сводки \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+В XML каждый порт получил отдельный элемент, поэтому \texttt{grep -o 'portid="[0-9]*"'} вытаскивает номера без разбора структуры. В greppable-формате вся картина хоста уместилась в одну строку: \texttt{22/open/tcp}, \texttt{80/filtered/tcp}, \texttt{445/closed/tcp}. Три формата содержат одно и то же, но пригодны для разных задач: текст~--- для отчёта, XML~--- для программ, GNMAP~--- для конвейера из \texttt{grep} и \texttt{awk}.
+
+\section{Опыт 8. Тактика и время сканирования}
+
+\noindent\textbf{Задание.} «применяя временные параметры (расписания сканирования) и т.д.»
+
+Один и тот же набор портов проверен с разными тактиками.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ time nmap -T4 -p 1-100 172.28.192.1
+Not shown: 99 filtered ports
+PORT   STATE SERVICE
+80/tcp open  http
+Nmap done: 1 IP address (1 host up) scanned in 15.19 seconds
+real    0m15.228s
+
+$ time nmap -T2 -p 1-100 172.28.192.1
+Not shown: 99 filtered ports
+PORT   STATE SERVICE
+80/tcp open  http
+Nmap done: 1 IP address (1 host up) scanned in 102.35 seconds
+real    1m42.389s
+
+$ time nmap -T4 --scan-delay 1s -p 22,80,135,445 172.28.192.1
+PORT    STATE    SERVICE
+22/tcp  filtered ssh
+80/tcp  open     http
+135/tcp open     msrpc
+445/tcp open     microsoft-ds
+Nmap done: 1 IP address (1 host up) scanned in 20.27 seconds
+real    0m20.320s
+\end{Verbatim}
+\end{minipage}
+
+\begin{center}
+\begin{tabular}{@{}llrr@{}}
+\toprule
+Запуск & Портов & Время, с & Пакетов в секунду \\
+\midrule
+\texttt{-T4 -p 1-100} & 100 & 15.19 & \(\approx\) 6.6 \\
+\texttt{-T2 -p 1-100} & 100 & 102.35 & \(\approx\) 1.0 \\
+\texttt{-T4 --scan-delay 1s} & 4 & 20.27 & 0.2 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Скорость не изменила результат по числу найденных портов~--- на этом хосте открыт только 80,~--- но изменила время в шесть с лишним раз. \texttt{-T2} (polite) снижает интенсивность и удваивает таймауты: 102 с против 15 с при том же наборе портов и тех же ответах. Флаг \texttt{--scan-delay 1s} действует ещё жёстче: он задаёт паузу между пакетами, поэтому четыре порта проверялись 20 с.
+
+Практический вывод: медленная тактика не делает скан точнее, она делает его незаметнее. Для аудита своей сети берут \texttt{-T4}, а \texttt{-T2} и \texttt{--scan-delay} применяют, когда нужно не попасть в счётчики систем обнаружения вторжений.
+
+\section{Опыт 9. NSE-скрипты}
+
+\noindent\textbf{Задание.} «В последних версиях добавлена возможность написания произвольных сценариев на скриптовом языке программирования Lua - Nmap Scripting Engine (NSE).»
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ nmap -sS -p 8080 --script http-headers 172.28.205.49
+PORT     STATE SERVICE
+8080/tcp open  http-proxy
+| http-headers:
+|   Server: SimpleHTTP/0.6 Python/3.8.10
+|   Date: Fri, 27 Nov 2026 13:33:00 GMT
+|   Content-type: text/html; charset=utf-8
+|   Content-Length: 1353
+|_  (Request type: HEAD)
+
+$ nmap -sS -p 22 --script ssh-auth-methods 172.28.205.49
+PORT   STATE SERVICE
+22/tcp open  ssh
+| ssh-auth-methods:
+|   Supported authentication methods:
+|     publickey
+|_    password
+
+$ nmap -sS -p 22,8080 --script banner,http-title 172.28.205.49
+PORT     STATE SERVICE
+22/tcp   open  ssh
+|_banner: SSH-2.0-OpenSSH_8.2p1 Ubuntu-4ubuntu0.13
+8080/tcp open  http-proxy
+|_http-title: Directory listing for /
+
+Nmap done: 1 IP address (1 host up) scanned in 15.31 seconds
+\end{Verbatim}
+\end{minipage}
+
+Скрипты дают то, чего не даёт сканирование портов: \texttt{http-headers} показывает заголовки ответа и версию сервера, \texttt{ssh-auth-methods}~--- какие способы входа принимает sshd, а \texttt{banner} читает приветственную строку протокола. Строка \texttt{publickey, password} означает, что на этом sshd разрешён вход по паролю~--- это уже сведение для оценки защищённости, а не просто открытый порт.
+
+Побочное наблюдение: без \texttt{-sV} и \texttt{-A} порт 8080 назван \texttt{http-proxy}. Имя службы берётся из таблицы \texttt{/etc/services} по номеру порта, и только определение версий (опыт 5) уточняет его до \texttt{SimpleHTTPServer 0.6}. Значит имя службы в выводе без определения версий~--- предположение по номеру порта.
+
+\section{Сравнение сканеров}
+
+\noindent\textbf{Задание.} «Сравните возможности сетевого сканера Nmap с другими известными средствами аудита сети.»
+
+\begin{center}
+\begin{tabular}{@{}lp{4.2cm}p{5.2cm}@{}}
+\toprule
+Средство & Для чего & Особенность \\
+\midrule
+Nmap & хосты, порты, версии, ОС, NSE & универсальный, расширяемый скриптами, есть XML \\
+masscan & очень быстрый обход больших диапазонов & свой TCP-стек, не использует стек ОС \\
+ZMap & исследование интернета целиком & статистический подход, один порт за прогон \\
+Angry IP Scanner & небольшие сети & графический интерфейс, минимум настроек \\
+Nikto & веб-уязвимости & узкая специализация: только HTTP-серверы \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Выводы}
+
+\begin{enumerate}
+  \item Инвентаризация сети свелась к двум командам \texttt{-sn} на подсеть: найдено по одному хосту в каждой, а MAC-адрес подтвердил, что Windows находится в том же широковещательном домене, что и WSL.
+  \item \texttt{-sS} и \texttt{-sT} дали одинаковый результат на отфильтрованном хосте, и это закономерно: различия между ними проявляются там, где цель отвечает \texttt{RST}. На WSL полный обход всех 65535 портов SYN-сканом занял 1.11 с именно потому, что закрытые порты отвечают сразу.
+  \item Состояние \texttt{filtered} встретилось на портах без службы (80 и 443 на WSL): на хосте есть правила, отбрасывающие пакеты, и отличить их молчание от отсутствия службы сканер не может. Три состояния в одном выводе \texttt{-p-} показывают это наглядно.
+  \item UDP-сканирование принципиально неполно: из 20 портов определён один, остальные \texttt{open|filtered}, потому что молчание открытого порта и отброс пакета выглядят одинаково, а ICMP-отказы фильтруются.
+  \item Определение ОС~--- всегда предположение. На локальном адресе оно дало \texttt{Linux 2.6.32} вместо 5.15, а на Windows-хосте без закрытых портов~--- шесть вариантов вместо одного. Флаг \texttt{--osscan-guess} лишь разрешает печатать догадки.
+  \item Тактика влияет на время, а не на достоверность: \texttt{-T4} прошёл 100 портов за 15.19 с, \texttt{-T2}~--- за 102.35 с, при одинаковом результате.
+  \item NSE превращает сканер портов в средство разведки служб: заголовки HTTP, способы аутентификации ssh и баннеры читаются без входа в систему.
+  \item Форматы \texttt{-oN}, \texttt{-oX}, \texttt{-oG} содержат одни и те же данные, но \texttt{-oX} предназначен для последующей обработки, а \texttt{-oG}~--- для конвейера с \texttt{grep}.
+\end{enumerate}
+
+\end{document}

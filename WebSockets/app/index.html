@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>WebSocket чат</title>
+  <style>
+    body { font-family: sans-serif; max-width: 640px; margin: 2rem auto; }
+    #log { height: 320px; overflow-y: auto; border: 1px solid #ccc;
+           padding: 8px; white-space: pre-wrap; background: #fafafa; }
+    .row { display: flex; gap: 8px; margin-top: 8px; }
+    input { flex: 1; padding: 6px; }
+    button { padding: 6px 12px; }
+  </style>
+</head>
+<body>
+  <h1>Чат на WebSocket</h1>
+  <p>Открой эту страницу в двух вкладках — сообщения синхронизируются в реальном времени.</p>
+  <div id="log"></div>
+  <div class="row">
+    <input id="msg" placeholder="сообщение" autocomplete="off">
+    <button onclick="send()">Отправить</button>
+  </div>
+
+  <script>
+    const ws = new WebSocket(`ws://${location.host}`);
+    const log = document.getElementById('log');
+    const msg = document.getElementById('msg');
+
+    ws.onopen = () => { log.textContent += '— соединение установлено —\n'; };
+    ws.onmessage = (e) => {
+      log.textContent += '› ' + e.data + '\n';
+      log.scrollTop = log.scrollHeight;
+    };
+    ws.onclose = () => { log.textContent += '— соединение закрыто —\n'; };
+
+    function send() {
+      if (msg.value.trim()) { ws.send(msg.value); msg.value = ''; }
+    }
+    msg.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+  </script>
+</body>
+</html>

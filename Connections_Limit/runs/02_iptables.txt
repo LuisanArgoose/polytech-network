@@ -1,0 +1,37 @@
+Правило из текста задания:
+  iptables -A INPUT -p tcp --syn --dport 22 -m connlimit --connlimit-above 3 -j REJECT
+
+=== Вариант из задания: iptables + xt_connlimit ===
+modprobe: FATAL: Module xt_connlimit not found in directory /lib/modules/5.15.167.4-microsoft-standard-WSL2
+iptables v1.8.4 (legacy): Couldn't load match `connlimit':No such file or directory
+
+Try `iptables -h' or 'iptables --help' for more information.
+правило не установлено: модуль xt_connlimit отсутствует в ядре
+каталог модулей: /lib/modules/5.15.167.4-microsoft-standard-WSL2
+kernel
+modules.alias
+modules.alias.bin
+modules.builtin
+modules.builtin.alias.bin
+рабочая замена: nft ct count (режим install)
+[exit=1]
+
+--- каталог модулей ядра ---
+
+$ ls -A "/lib/modules/$(uname -r)" | head -n 5; echo "файлов: $(ls -A /lib/modules/$(uname -r) | wc -l)"
+kernel
+modules.alias
+modules.alias.bin
+modules.builtin
+modules.builtin.alias.bin
+файлов: 14
+
+--- соседние модули того же семейства ---
+
+$ modprobe xt_hashlimit
+modprobe: FATAL: Module xt_hashlimit not found in directory /lib/modules/5.15.167.4-microsoft-standard-WSL2
+
+$ modprobe xt_recent
+modprobe: FATAL: Module xt_recent not found in directory /lib/modules/5.15.167.4-microsoft-standard-WSL2
+
+# --- конец секции 02 ---

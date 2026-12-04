@@ -1,0 +1,48 @@
+# правила сняты, чтобы лимит nft не мешал опыту с дескрипторами
+
+$ bash connlimit.sh reset
+conntrack v1.4.5 (conntrack-tools): connection tracking table has been emptied.
+=== После сброса ===
+таблицы limit_lab нет
+правил connlimit нет
+
+--- лимиты дескрипторов ---
+
+$ echo "soft nofile = $(ulimit -Sn), hard nofile = $(ulimit -Hn)"
+soft nofile = 1024, hard nofile = 1048576
+
+$ echo "fs.file-max = $(cat /proc/sys/fs/file-max)"
+fs.file-max = 9223372036854775807
+
+$ grep -v "^#" /etc/security/limits.conf | grep -v "^$" || echo "настроек нет"
+настроек нет
+
+$ grep 'open files' /proc/435/limits
+Max open files            1024                 1048576              files     
+
+$ echo "открытых дескрипторов у sshd: $(ls /proc/435/fd | wc -l)"
+открытых дескрипторов у sshd: 5
+
+--- исчерпание дескрипторов клиентом при soft nofile = 32 ---
+$ python3 sock_server.py --port 1068 --backlog 64 &
+
+$ python3 fd_limit.py 32 127.0.0.1 1068
+мягкий лимит дескрипторов: 32
+установлено соединений: 28
+попытка номер 29 отклонена: [Errno 24] Too many open files
+[exit=0]
+
+--- лимит на уровне приложения ---
+$ python3 sock_server.py --port 1067 --limit 2 &
+$ python3 -c "<клиент читает приветствие и держит соединение>" &   (дважды)
+
+$ python3 -c "<третий клиент>"
+клиент: REJECT
+
+--- журнал сервера ---
+слушаю 127.0.0.1:1067, backlog 16, лимит 2
+принят 127.0.0.1:50686, активно 1
+принят 127.0.0.1:50690, активно 2
+отказ  127.0.0.1:50694, активно 2
+
+# --- конец секции 05 ---

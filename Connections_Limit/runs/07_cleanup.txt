@@ -1,0 +1,35 @@
+# снятие всех правил работы
+
+$ bash connlimit.sh reset
+conntrack v1.4.5 (conntrack-tools): connection tracking table has been emptied.
+=== После сброса ===
+таблицы limit_lab нет
+правил connlimit нет
+
+
+$ nft list ruleset
+
+$ iptables -L INPUT -n -v
+Chain INPUT (policy ACCEPT 7703 packets, 5320K bytes)
+ pkts bytes target     prot opt in     out     source               destination         
+11121 8382K KUBE-ROUTER-INPUT  all  --  *      *       0.0.0.0/0            0.0.0.0/0            /* kube-router netpol - 4IA2OSFRMVNDXBVV */
+  368 41724 KUBE-PROXY-FIREWALL  all  --  *      *       0.0.0.0/0            0.0.0.0/0            ctstate NEW /* kubernetes load balancer firewall */
+11121 8382K KUBE-NODEPORTS  all  --  *      *       0.0.0.0/0            0.0.0.0/0            /* kubernetes health check service ports */
+  368 41724 KUBE-EXTERNAL-SERVICES  all  --  *      *       0.0.0.0/0            0.0.0.0/0            ctstate NEW /* kubernetes externally-visible service portals */
+11121 8382K KUBE-FIREWALL  all  --  *      *       0.0.0.0/0            0.0.0.0/0           
+    0     0 ACCEPT     all  --  *      *       0.0.0.0/0            0.0.0.0/0            /* KUBE-ROUTER rule to explicitly ACCEPT traffic that comply to network policies */ mark match 0x20000/0x20000
+
+$ conntrack -C
+10
+
+--- временный ключ удалён из authorized_keys ---
+
+$ (grep -c 'lab-connlimit' /root/.ssh/authorized_keys || true)
+0
+
+--- порты 1066-1068 освобождены ---
+
+$ ss -tlnp | grep -E ':(1066|1067|1068)\b' || echo 'никто не слушает'
+никто не слушает
+
+# --- конец секции 07 ---

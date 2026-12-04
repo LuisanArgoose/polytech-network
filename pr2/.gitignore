@@ -1,0 +1,5 @@
+runs/
+*.aux
+*.log
+*.out
+*.toc

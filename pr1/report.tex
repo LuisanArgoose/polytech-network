@@ -1,0 +1,604 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage[russian]{babel}
+\setmainfont{Times New Roman}
+\setmonofont{Consolas}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{fancyvrb}
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,columns=fullflexible,keepspaces=true,frame=single,tabsize=2}
+\fvset{fontsize=\footnotesize,frame=single,tabsize=2}
+\setlength{\emergencystretch}{6em}
+\tolerance=3000
+\hbadness=10000
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{0.5cm}
+  {\normalsize Министерство науки и высшего образования Российской Федерации\par}
+  \vspace{0.6cm}
+  {\normalsize Санкт-Петербургский политехнический университет Петра Великого\par}
+  {\normalsize Институт компьютерных наук и кибербезопасности\par}
+  {\normalsize Высшая школа программной инженерии\par}
+  \vspace{2.5cm}
+  {\large Отчёт по лабораторной работе\par}
+  \vspace{0.4cm}
+  {\Large\bfseries Разработка сетевого приложения: сокеты UNIX и Internet\par}
+  \vspace{1.2cm}
+  {\normalsize Направление подготовки 09.03.04 «Программная инженерия»\par}
+  {\normalsize Дисциплина «Сети и телекоммуникации»\par}
+  \vfill
+  \begin{tabular}{@{}ll@{}}
+    Выполнил:      & Лузан Р. Д.   \\[0.4em]
+    Группа:        & 5130904/40321 \\[0.4em]
+    Преподаватель: & Шмаков В. Э.  \\
+  \end{tabular}
+  \vfill
+  {\normalsize Санкт-Петербург\\ 2026\par}
+\end{titlepage}
+
+\section{Задание}
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+1. Проанализируйте набор системных вызовов для серверной и
+клиентской сторон при организации соединений на сокетах
+под ОС Linux, принимая во внимание возможности различных
+видов сокетов и семейств адресации.
+2. Скомпилируйте и выполните программу socketpair.cpp, иллю-
+стрирующую создание простейшего вида сокета и обмен дан-
+ными двух родственных процессов.
+Проанализируйте вывод на консоль. Существует ли зависимость
+обмена от различных соотношений величин временных задержек
+(в вызовах sleep()) в процессе-родителе и в процессе-потомке?
+3. Скомпилируйте программы echo_server.cpp и echo_client.cpp,
+задавая им при компиляции разные имена.
+Запустите программы сервера и клиента на разных терминалах.
+Введите символьную информацию в окне клиента и проанализи-
+руйте вывод. Какой разновидности принадлежат сокеты, исполь-
+зуемые в данном примере клиент-серверного взаимодействия?
+С чем связано создание специального файла в текущем
+каталоге во время исполнения программ?
+4. Скомпилируйте c разными именами программы sock_c_i_srv.
+cpp и sock_c_i_clt.cpp (в них используется общий include файл
+local_c_i.h). Запустите программы сервера и клиента на разных
+терминалах. При запуске клиента указывайте в качестве параме-
+тра командной строки имя хоста localhost. Введите символьную
+информацию в окне клиента и поясните вывод.
+Какой разновидности принадлежат сокеты, используемые в данном
+примере клиент-серверного взаимодействия?
+5. Модифицируйте программу echo_server.cpp так, чтобы при
+ответе на запросы клиента что-либо выводилось в окне сервера.
+Испытайте работу эхо-сервера при работе с несколькими клиентами.
+\end{Verbatim}
+\end{minipage}
+
+Пять опытов по порядку пунктов задания: пара сокетов между родственными процессами, эхо на сокете UNIX, тот же обмен по Internet-адресу, парный пример для сокета UNIX в стиле «сервер/клиент» и эхо-сервер с несколькими клиентами. Стенд~--- Ubuntu 20.04.6 LTS в WSL2 (ядро 5.15), компилятор gcc 9.4.0, CMake 3.16. Все программы запускаются в Linux: сокеты \texttt{AF\_UNIX} и \texttt{fork()} в Windows-сборке не работают. Ниже приведены команды и фактический вывод программ.
+\section{Стенд и сборка}
+
+Проект~--- один CMake-файл с девятью целями: \texttt{socketpair}, \texttt{echo\_server}, \texttt{echo\_client}, \texttt{sock\_c\_i\_srv}, \texttt{sock\_c\_i\_clt}, \texttt{sock\_c\_u\_srv}, \texttt{sock\_c\_u\_clt}, \texttt{get\_host}, \texttt{get\_serv}. Стандарт C++11, флаг \texttt{-Wall}, каталог \texttt{build/} в \texttt{.gitignore}.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ cd pr1/src
+$ cmake -S . -B build
+-- The CXX compiler identification is GNU 9.4.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done (1.4s)
+-- Generating done (0.6s)
+-- Build files have been written to: .../pr1/src/build
+
+$ cmake --build build -j"$(nproc)"
+[ 27%] Building CXX object CMakeFiles/echo_server.dir/echo/echo_server.cpp.o
+[ 50%] Building CXX object CMakeFiles/get_host.dir/lookup/get_host.cpp.o
+[ 50%] Building CXX object CMakeFiles/socketpair.dir/socketpair/socketpair.cpp.o
+[ 50%] Building CXX object CMakeFiles/sock_c_u_clt.dir/unix/sock_c_u_clt.cpp.o
+[ 50%] Building CXX object CMakeFiles/echo_client.dir/echo/echo_client.cpp.o
+[ 50%] Building CXX object CMakeFiles/sock_c_i_clt.dir/inet/sock_c_i_clt.cpp.o
+[ 50%] Building CXX object CMakeFiles/sock_c_u_srv.dir/unix/sock_c_u_srv.cpp.o
+[ 50%] Building CXX object CMakeFiles/get_serv.dir/lookup/get_serv.cpp.o
+[ 50%] Building CXX object CMakeFiles/sock_c_i_srv.dir/inet/sock_c_i_srv.cpp.o
+[ 61%] Linking CXX executable echo_server
+[ 77%] Linking CXX executable get_serv
+[ 88%] Linking CXX executable get_host
+[ 88%] Linking CXX executable sock_c_u_clt
+[ 88%] Linking CXX executable socketpair
+[ 88%] Linking CXX executable sock_c_u_srv
+[ 88%] Linking CXX executable echo_client
+[100%] Linking CXX executable sock_c_i_srv
+[100%] Linking CXX executable sock_c_i_clt
+\end{Verbatim}
+\end{minipage}
+
+Имена целей CMake совпадают с именами исполняемых файлов, поэтому «разные имена при компиляции» из пунктов 3 и 4 задания выполняются на уровне имён целей: отдельный ключ \texttt{-o} не нужен. В Release-сборке остаются два предупреждения: \texttt{-Wwrite-strings} в \texttt{sock\_c\_u\_srv.cpp} (строковый литерал \texttt{NAME} передаётся в параметр \texttt{char *}) и \texttt{-Wunused-result} в \texttt{echo\_client.cpp} (не проверяется результат \texttt{fgets}). На работу программ они не влияют.
+
+\section{Системные вызовы серверной и клиентской сторон}
+
+Соединение на потоковом сокете с установлением связи строится из фиксированного набора вызовов. Серверная сторона проходит все шаги, клиентская~--- только создание сокета и подключение.
+
+\begin{center}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.5cm}>{\raggedright\arraybackslash}p{5.0cm}>{\raggedright\arraybackslash}p{5.6cm}@{}}
+\toprule
+Вызов & Что делает & Сторона \\
+\midrule
+\texttt{socket(domain, type, proto)} & создаёт несвязанный сокет, возвращает дескриптор & клиент и сервер \\
+\texttt{bind(fd, addr, len)} & закрепляет за сокетом адрес: путь в файловой системе или IP:порт & сервер \\
+\texttt{listen(fd, backlog)} & переводит сокет в режим прослушивания, задаёт длину очереди несогласованных соединений & сервер \\
+\texttt{accept(fd, addr, len)} & извлекает готовое соединение из очереди и возвращает новый дескриптор & сервер \\
+\texttt{connect(fd, addr, len)} & устанавливает соединение с адресом сервера & клиент \\
+\texttt{read}/\texttt{write}, \texttt{recv}/\texttt{send} & обмен байтами в обе стороны & клиент и сервер \\
+\texttt{close(fd)} & освобождает дескриптор; файл-сокет \texttt{AF\_UNIX} при этом остаётся на диске & клиент и сервер \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Домен адресации задаёт смысл адреса, тип~--- семантику обмена:
+
+\begin{center}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{4.8cm}>{\raggedright\arraybackslash}p{6.4cm}@{}}
+\toprule
+Семейство & Адрес & Где применяется \\
+\midrule
+\texttt{PF\_UNIX}, \texttt{AF\_UNIX} & путь в структуре \texttt{sockaddr\_un}, до 108 символов & \texttt{socketpair}, эхо-сервер на сокете UNIX, пара \texttt{sock\_c\_u} \\
+\texttt{PF\_INET}, \texttt{AF\_INET} & адрес IPv4 и номер порта в структуре \texttt{sockaddr\_in} & \texttt{sock\_c\_i\_srv}, \texttt{sock\_c\_i\_clt} \\
+\texttt{PF\_INET6}, \texttt{AF\_INET6} & адрес IPv6 и номер порта в структуре \texttt{sockaddr\_in6} & в опытах не используются \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Значения \texttt{PF\_UNIX} и \texttt{AF\_UNIX} совпадают: первая константа обозначает семейство протоколов, вторая~--- семейство адресов, и при создании сокета они взаимозаменяемы. То же верно для пары \texttt{PF\_INET} и \texttt{AF\_INET}.
+\section{Опыт 1: пара сокетов между родственными процессами}
+
+Вызов \texttt{socketpair(PF\_UNIX, SOCK\_STREAM, 0, sock)} создаёт два уже связанных сокета: всё, что записано в \texttt{sock[0]}, читается из \texttt{sock[1]}, и наоборот. Соединение устанавливать не нужно, адресов нет вовсе. После \texttt{fork()} потомок закрывает \texttt{sock[1]} и работает с \texttt{sock[0]}, родитель закрывает \texttt{sock[0]} и работает с \texttt{sock[1]}, поэтому каждая сторона видит только свой конец пары.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+if (socketpair(PF_UNIX, SOCK_STREAM, 0, sock) < 0) {
+    perror("Generation error");
+    exit(1);
+}
+
+switch (cpid = (int) fork()) {
+    case  0:                    /* The child process */
+        close(sock[1]);
+        for (i = 0; i < 10; i += 2) {
+            sleep(1);
+            sprintf(buf, "c:%d\n", i);
+            write(sock[0], buf, sizeof(buf));
+            read(sock[0], buf, BUF_SZ);
+            printf("c->%s", buf);   /* Message from the parent */
+        }
+        close(sock[0]);
+        break;
+    default:                    /* The parent process */
+        close(sock[0]);
+        for (i = 1; i < 10; i += 2) {
+            sleep(1);
+            read(sock[1], buf, BUF_SZ);
+            printf("p->%s", buf);   /* Message from child */
+            sprintf(buf, "p: %d\n", i);
+            write(sock[1], buf, sizeof(buf));
+        }
+        close(sock[1]);
+}
+\end{Verbatim}
+\end{minipage}
+
+Потомок пишет чётные номера, родитель~--- нечётные; каждая итерация начинается с \texttt{sleep(1)}, поэтому обмен занимает около десяти секунд. Фактический вывод в терминале:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ ./build/socketpair
+p->c:0
+c->p: 1
+p->c:2
+c->p: 3
+p->c:4
+c->p: 5
+p->c:6
+c->p: 7
+p->c:8
+c->p: 9
+\end{Verbatim}
+\end{minipage}
+
+Получено пять сообщений в каждую сторону, строки чередуются. \texttt{sleep(1)} стоит в обоих процессах до обращения к сокету; первым к сокету приходит родитель, потому что его \texttt{sleep} и \texttt{sprintf} занимают меньше времени, чем соответствующие вызовы потомка.
+
+\subsection{Зависимость обмена от соотношения задержек}
+
+Обмен не зависит от соотношения \texttt{sleep}: \texttt{read} и \texttt{write} для сокета блокирующие, сторона, обратившаяся к сокету раньше партнёра, просто ждёт, а не получает ошибку и не теряет данные. Задержки задают только темп и то, кто отправит сообщение первым.
+
+\begin{center}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{10.4cm}@{}}
+\toprule
+Соотношение задержек & Что происходит \\
+\midrule
+обе по 1 с (как в программе) & штатное чередование \texttt{p->c:0}, \texttt{c->p: 1} и далее; обмен длится около 10 с \\
+у родителя 0, у потомка 1 с & родитель сразу уходит в \texttt{read} и ждёт около секунды до первого \texttt{write} потомка; содержимое и порядок строк те же \\
+у потомка 2 с, у родителя 1 с & родитель ждёт в \texttt{read} примерно секунду на каждой итерации; обмен корректен, но вдвое дольше \\
+у обоих 0 & обмен почти мгновенный; чередование обеспечивают блокировки, а не задержки \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+На порядок строк \texttt{sleep} не влияет, но на видимую картину влияет буферизация \texttt{stdout}. В терминале вывод построчный, и чередование видно. При перенаправлении в файл или в конвейер буфер сбрасывается при завершении процесса, поэтому строки группируются по процессам:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ ./build/socketpair | cat
+p->c:0
+p->c:2
+p->c:4
+p->c:6
+p->c:8
+c->p: 1
+c->p: 3
+c->p: 5
+c->p: 7
+c->p: 9
+\end{Verbatim}
+\end{minipage}
+
+Этот же вывод записан в лог автоматического прогона \texttt{/tmp/pr1-test-run/socketpair/out.log}: та же последовательность строк, сгруппированная по процессам. Перестановка~--- следствие буферизации \texttt{stdio}, а не \texttt{sleep}.
+
+\section{Опыт 2: эхо-сервер на сокете UNIX}
+
+Сервер создаёт сокет \texttt{AF\_UNIX}, привязывает его к пути \texttt{echo\_socket} в текущем каталоге, вызывает \texttt{listen(s, 5)} и в цикле принимает по одному клиенту. Клиент подключается к тому же пути, читает строки из стандартного ввода, отправляет их и печатает ответ. Последовательность в двух терминалах:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+терминал A                      терминал B
+$ ./build/echo_server           $ ./build/echo_client
+Waiting for a connection...     Trying to connect...
+                                Connected.
+                                > hello
+Connected.                      echo> hello
+received from client: hello     > world
+                                echo> world
+received from client: world     >
+\end{Verbatim}
+\end{minipage}
+
+Сервер печатает принятую строку, а затем добавляет свой перевод строки, тогда как перевод строки уже содержится в полученной строке, поэтому между записями в его окне остаётся пустая строка. В логе прогона это видно как пустая строка после каждой пары строк:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+Waiting for a connection...
+Connected.
+received from client: hello
+
+received from client: world
+
+Waiting for a connection...
+\end{Verbatim}
+\end{minipage}
+
+После запуска сервера в текущем каталоге появляется файл-сокет:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ ls -l echo_socket
+srwxr-xr-x 1 luisan luisan 0 Nov 27 18:56 echo_socket
+\end{Verbatim}
+\end{minipage}
+
+Буква \texttt{s} в первом столбце~--- тип «сокет»; размер 0, потому что это не данные, а имя в файловой системе. Адрес сокета UNIX~--- путь, поэтому \texttt{bind} создаёт для него inode в каталоге, а клиент находит сервер по имени файла, а не по номеру порта. Перед \texttt{bind} сервер вызывает \texttt{unlink(local.sun\_path)}: этим он снимает имя, оставшееся от прошлого запуска, иначе \texttt{bind} завершился бы с \texttt{Address already in use}. При выходе сервер файл не удаляет~--- имя остаётся до следующего запуска.
+
+\textbf{Разновидность сокетов:} \texttt{AF\_UNIX} (\texttt{PF\_UNIX}), \texttt{SOCK\_STREAM}. Это локальный потоковый сокет с установлением соединения: \texttt{listen} и \texttt{accept} на сервере, \texttt{connect} на клиенте, гарантированный порядок байт, обмен только в пределах одной машины. Аргумент протокола в \texttt{socket()} равен 0~--- значение по умолчанию для этой пары домена и типа.
+
+\section{Опыт 3: эхо-обмен по Internet-адресу}
+
+Сервер и клиент собирают адрес \texttt{sockaddr\_in} по-разному. Сервер задаёт \texttt{htonl(INADDR\_ANY)} и \texttt{htons(PORT)}, то есть принимает соединения на всех интерфейсах; клиент берёт адрес из базы хостов по имени из командной строки:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+/* sock_c_i_clt.cpp: адрес сервера из имени хоста */
+host = gethostbyname(argv[1]);              /* Get the host info */
+memset(&serv_adr, 0, sizeof(serv_adr));     /* Clear the structure  */
+serv_adr.sin_family = AF_INET;              /* Set the address type */
+memcpy(&serv_adr.sin_addr, host->h_addr, host->h_length);  /* Adr  */
+serv_adr.sin_port = htons(PORT);            /* Use our fake port    */
+\end{Verbatim}
+\end{minipage}
+
+Константы \texttt{PORT 6996} и размер буфера определены в общем заголовке \texttt{local\_c\_i.h}, который подключают обе программы. Проверка режима прослушивания:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ ./build/sock_c_i_srv &
+$ ss -ltn sport = :6996
+State    Recv-Q   Send-Q     Local Address:Port     Peer Address:Port  Process
+LISTEN   0        5                0.0.0.0:6996          0.0.0.0:*
+\end{Verbatim}
+\end{minipage}
+
+В очереди приёма ноль соединений, очередь \texttt{listen} вмещает пять, адрес \texttt{0.0.0.0:6996} означает привязку ко всем интерфейсам. Обмен в двух терминалах:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+терминал A (сервер)      терминал B (клиент)
+$ ./build/sock_c_i_srv   $ ./build/sock_c_i_clt localhost
+                         > hello
+                         HELLO
+                         > world
+                         WORLD
+                         > .
+                         .
+                         $
+\end{Verbatim}
+\end{minipage}
+
+Клиент отправляет введённую строку целиком, сервер в потомке переводит все полученные байты в верхний регистр через \texttt{toupper} и возвращает их в том же количестве:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+if (fork() == 0) {                       /* In child process */
+    while ((len = read(new_sock, buf, BUFSIZ)) > 0) {
+        for (i = 0; i < len; ++i)        /* Change the case   */
+            buf[i] = toupper((unsigned char)buf[i]);
+        if (write(new_sock, buf, len) < 0) { /* Write it back */
+            perror("write error");
+            break;
+        }
+        if (buf[0] == '.') break;        /* Are we done yet?  */
+    }
+    close(new_sock);                     /* In child process  */
+    exit(0);
+} else close(new_sock);                  /* In parent process */
+\end{Verbatim}
+\end{minipage}
+
+Завершает обмен клиент: цикл продолжается, пока первый байт последнего ответа не равен точке, поэтому сервер узнаёт о конце по строке из одной точки, а не по закрытию сокета. Точка тоже проходит через \texttt{toupper} и возвращается как точка.
+
+В окне сервера ничего не печатается: в исходном \texttt{sock\_c\_i\_srv.cpp} нет вывода на консоль, о работе сервера говорит только состояние сокета в \texttt{ss}. Перед \texttt{bind} сервер выставляет \texttt{SO\_REUSEADDR}: без этого повторный запуск сразу после остановки завершился бы с \texttt{Address already in use}, потому что порт ещё находится в состоянии \texttt{TIME\_WAIT}.
+
+Строка приглашения отправляется в стандартный вывод тремя байтами: \texttt{'>'}, пробел и завершающий нуль строкового литерала \texttt{"> "}. Нуль в терминале не виден, а в перенаправленном выводе присутствует, поэтому в логе прогона приглашение выглядит как \texttt{> \^{}@}. Клиент читает ввод вызовом \texttt{read}, а не построчно: при интерактивном вводе строка приходит целиком, при подаче из файла или конвейера один \texttt{read} может забрать сразу несколько строк, и тогда в первом же ответе сервера окажутся все они~--- в верхнем регистре, до первой точки включительно.
+
+\textbf{Разновидность сокетов:} \texttt{AF\_INET}, \texttt{SOCK\_STREAM}. В отличие от опыта 2 адрес задаётся парой IP:порт, а не путём; сервер обслуживает каждое соединение в отдельном процессе \texttt{fork()}, поэтому родитель сразу возвращается в \texttt{accept} и следующий клиент не ждёт окончания работы предыдущего.
+
+\section{Опыт 4: сокет UNIX в стиле «сервер~--- клиент»}
+
+Пара \texttt{sock\_c\_u\_srv} и \texttt{sock\_c\_u\_clt} повторяет схему опыта 2 на сокете UNIX, но с жёстко заданным сценарием: клиент отправляет десять сообщений, сервер читает по десять байт на каждое. Имя сокета задано макросом \texttt{NAME "my\_sock"} в обеих программах. Клиент не читает ввод и ничего не печатает: он сразу после \texttt{connect} выполняет \texttt{sprintf(buf, "c: \%d\textbackslash n", i)} и \texttt{write} размером буфера:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+static char buf[10];                        /* Buffer for messages */
+
+if (connect(orig_sock, (struct sockaddr *) &serv_adr,   /* CONNECT */
+    sizeof(serv_adr.sun_family) + strlen(serv_adr.sun_path)) < 0) {
+    perror("connect error");
+    exit(1);
+}
+
+for (i = 1; i <= 10; i++) {                 /* Send messages */
+    sprintf(buf, "c: %d\n", i);
+    if (write(orig_sock, buf, sizeof(buf)) < 0) {
+        perror("write error");
+        break;
+    }
+}
+\end{Verbatim}
+\end{minipage}
+
+Запуск и состояние файла-сокета до и после сеанса:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ ./build/sock_c_u_srv &        # сервер в фоне
+$ ls -l my_sock
+srwxr-xr-x 1 luisan luisan 0 Nov 27 19:01 my_sock
+$ ./build/sock_c_u_clt
+$ ls -l my_sock
+ls: cannot access 'my_sock': No such file or directory
+\end{Verbatim}
+\end{minipage}
+
+Вывод сервера за время работы:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+s-> c: 1
+s-> c: 2
+s-> c: 3
+s-> c: 4
+s-> c: 5
+s-> c: 6
+s-> c: 7
+s-> c: 8
+s-> c: 9
+s-> c: 10
+\end{Verbatim}
+\end{minipage}
+
+Строки совпадают с отправленными: буфер чтения равен буферу записи (десять байт), поэтому границы сообщений не размываются и каждое \texttt{read} возвращает ровно одно сообщение. Хвост буфера после \texttt{"c: 1\textbackslash n"} заполнен нулями, но \texttt{printf} печатает строку до первого нуля, поэтому лишних символов в выводе нет. Сервер делает \texttt{sleep(1)} перед каждым чтением, и сеанс занимает около десяти секунд; клиент отправляет все десять сообщений без задержки, и они ждут в буфере сокета.
+
+Ключевое отличие от опыта 2~--- завершение. Сервер обслуживает одно соединение, выполняет фиксированные десять итераций и не возвращается в \texttt{accept}; цикла \texttt{while (1)} здесь нет. После \texttt{close} вызывается \texttt{clean\_up}, который удаляет файл-сокет:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+void
+clean_up(int sd, char *the_file) {
+    close(sd);                  /* Close it */
+    unlink(the_file);           /* rm it    */
+}
+\end{Verbatim}
+\end{minipage}
+
+Поэтому \texttt{ls -l my\_sock} после прогона сообщает об отсутствии файла. Повторный запуск сервера не требует \texttt{unlink} перед \texttt{bind}, хотя в коде он там есть~--- на случай аварийного завершения предыдущего процесса. \texttt{listen(orig\_sock, 3)} задаёт очередь из трёх соединений: клиент может подключиться, пока сервер ещё не дошёл до \texttt{accept}, и \texttt{connect} не заблокируется.
+
+\textbf{Разновидность сокетов:} та же, что в опыте 2,~--- \texttt{AF\_UNIX}, \texttt{SOCK\_STREAM}. Различие между опытами не в типе сокета, а в дисциплине работы: циклический сервер с обслуживанием многих клиентов против одноразового сеанса из десяти сообщений.
+
+\section{Опыт 5: эхо-сервер с выводом на сервере и два клиента}
+
+Пункт 5 задания требует печатать на сервере сведения об обслуженных запросах и проверить работу с несколькими клиентами. В \texttt{echo\_server.cpp} после приёма строки стоит вывод, поэтому каждое обращение видно в окне сервера:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+n = recv(s2, str, sizeof(str) - 1, 0);
+str[n] = '\0';
+printf("received from client: %s\n", str);
+fflush(stdout);
+send(s2, str, n, 0);
+\end{Verbatim}
+\end{minipage}
+
+Два клиента запущены одновременно, первый вводит \texttt{one}, второй~--- \texttt{two}. Вывод сервера:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+Waiting for a connection...
+Connected.
+received from client: two
+
+Waiting for a connection...
+Connected.
+received from client: one
+
+Waiting for a connection...
+\end{Verbatim}
+\end{minipage}
+
+Вывод клиентов:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+клиент 1                        клиент 2
+Trying to connect...            Trying to connect...
+Connected.                      Connected.
+>                               >
+echo> one                       echo> two
+>                               >
+\end{Verbatim}
+\end{minipage}
+
+Порядок \texttt{two}, затем \texttt{one} в окне сервера~--- следствие гонки: клиенты стартуют почти одновременно, и первым из очереди извлекается тот, чьё соединение ядро успело поставить раньше. Содержимое обоих ответов верное, поэтому на результат обмена порядок не влияет.
+
+Сервер последовательный: после \texttt{accept} он вызывает \texttt{recv}, затем \texttt{send} и \texttt{close} в том же процессе, без \texttt{fork}. Второй клиент в это время уже подключён~--- \texttt{connect} завершается успешно, потому что \texttt{listen(s, 5)} разрешает до пяти соединений в очереди,~--- но его данные лежат в буфере сокета и обрабатываются только после того, как первый клиент закроет соединение и сервер снова дойдёт до \texttt{accept}. Число одновременно обслуживаемых клиентов здесь равно единице независимо от размера очереди: очередь хранит ожидающие соединения, а не ожидающие запросы.
+
+Пустая строка в окне сервера~--- тот же эффект, что в опыте 2: \texttt{recv} возвращает строку вместе с переводом строки, отправленным клиентом, а \texttt{printf} добавляет ещё один.
+
+\section{Справочные функции: \texttt{gethostbyname} и \texttt{getservbyname}}
+
+Две программы показывают, откуда берутся адрес и порт для структур \texttt{sockaddr\_in}. Обе читают входные данные из стандартного ввода, поэтому ввод подан через конвейер:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ printf 'localhost\n' | ./build/get_host
+Enter host name to look up: Here is what I found about localhost :
+Official name   : localhost
+Aliases         :
+Address type    : 2
+Address length  : 4
+Address list    : [] = 127.0.0.1
+
+$ printf 'http tcp\n' | ./build/get_serv
+Enter service to look up: Enter protocol to look up:Here is what I found
+Official name   : http
+Aliases         :www
+Port number     : 80
+Protocol Family: tcp
+\end{Verbatim}
+\end{minipage}
+
+В первом выводе \texttt{Address type} равно 2~--- это значение константы \texttt{AF\_INET}, \texttt{Address length} равно 4~--- длина адреса IPv4 в байтах. Строка \texttt{Address list} печатается двумя способами: слева в квадратных скобках байты адреса как символы, справа~--- тот же адрес через \texttt{inet\_ntoa}. Байты 127, 0, 0, 1 в квадратных скобках не видны: 127~--- управляющий символ, остальные три~--- нули, поэтому скобки выглядят пустыми, а читаемое представление даёт \texttt{127.0.0.1}. Адрес возвращается в сетевом порядке байт и копируется в \texttt{sin\_addr} тем же \texttt{memcpy}, что и в клиенте опыта 3.
+
+Во втором выводе \texttt{Aliases} содержит \texttt{www} без разделителя, потому что программа печатает элементы массива \texttt{s\_aliases} подряд, без пробелов. Номер порта хранится в сетевом порядке байт, и на little-endian машине без перестановки вместо 80 получилось бы 20480; программа применяет \texttt{htons} к \texttt{s\_port}, то есть фактически выполняет обратную перестановку и печатает 80. \texttt{Protocol Family} равно \texttt{tcp}~--- тому протоколу, который был указан при поиске.
+
+Обе функции работают с базой данных системы: \texttt{/etc/hosts} и \texttt{/etc/services}. Для \texttt{localhost} запись есть в \texttt{/etc/hosts}, поэтому поиск не обращается к DNS; при имени, которого нет в базе, \texttt{gethostbyname} вернул бы \texttt{NULL}, и клиент опыта 3 завершился бы с сообщением \texttt{gethostbyname}.
+
+\section{Автоматический прогон}
+
+Все пять пунктов задания, включая сборку, оформлены скриптом \texttt{tests/run\_all.sh}. Скрипт собирает проект, запускает каждую пару программ в отдельном каталоге \texttt{/tmp/pr1-test-run/<опыт>} и проверяет результат по коду возврата и по содержимому логов:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ bash tests/run_all.sh
+
+=== Сборка проекта ===
+PASS  конфигурация CMake
+PASS  сборка (лог: build/build.log)
+
+=== 1. socketpair — обмен между родителем и потомком ===
+PASS  программа завершилась с кодом 0
+PASS  родитель напечатал p->c:0
+PASS  потомок напечатал c->p: 1
+PASS  последнее сообщение родителя p->c:8
+PASS  по 5 сообщений в каждую сторону
+
+=== 2. echo_server / echo_client — шаг 3, сокет UNIX ===
+PASS  сервер создал файл-сокет echo_socket в текущем каталоге
+PASS  клиент завершился с кодом 0
+PASS  клиент получил эхо первой строки
+PASS  клиент получил эхо второй строки
+PASS  сервер зарегистрировал подключение
+
+=== 3. sock_c_i_srv / sock_c_i_clt — шаг 4, сокет Internet ===
+PASS  сервер слушает порт 6996 (htons(PORT))
+PASS  клиент с аргументом localhost завершился с кодом 0
+PASS  сервер вернул строку в верхнем регистре
+PASS  строки пришли только в верхнем регистре
+
+=== 4. sock_c_u_srv / sock_c_u_clt — сокет UNIX, 10 сообщений ===
+PASS  сервер создал файл-сокет my_sock
+PASS  клиент завершился с кодом 0
+PASS  сервер прочитал все сообщения и завершился
+PASS  сервер получил первое сообщение
+PASS  сервер получил десятое сообщение
+PASS  получено ровно 10 сообщений
+PASS  clean_up удалил файл-сокет my_sock
+
+=== 5. echo_server — шаг 5, вывод на сервере и два клиента ===
+PASS  сервер слушает echo_socket
+PASS  оба клиента завершились с кодом 0
+PASS  первый клиент получил эхо своей строки
+PASS  второй клиент получил эхо своей строки
+PASS  сервер вывел запрос первого клиента
+PASS  сервер вывел запрос второго клиента
+PASS  сервер зарегистрировал оба подключения
+
+=== Итог ===
+PASS: 30   FAIL: 0
+Логи прогона: /tmp/pr1-test-run
+\end{Verbatim}
+\end{minipage}
+
+Распределение проверок: сборка~--- 2, \texttt{socketpair}~--- 5, эхо на сокете UNIX~--- 5, пара \texttt{sock\_c\_i}~--- 4, пара \texttt{sock\_c\_u}~--- 7, два клиента эхо-сервера~--- 7. Проверки опираются на наблюдаемые признаки: наличие файла-сокета в каталоге опыта, состояние \texttt{ss} для порта 6996, число строк \texttt{s-> c:} в логе сервера, отсутствие \texttt{my\_sock} после \texttt{clean\_up}, регистр принятых строк. Две проверки отрицательные: клиент не должен получить строку в исходном регистре, а файл-сокет не должен остаться после завершения сервера.
+
+\section{Сопоставление опытов}
+
+\begin{center}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{3.9cm}>{\raggedright\arraybackslash}p{3.7cm}>{\raggedright\arraybackslash}p{4.4cm}@{}}
+\toprule
+Опыт & Соединение & Адрес & Обслуживание \\
+\midrule
+\texttt{socketpair} & пара связанных сокетов, создаётся одним вызовом & нет & два родственных процесса, по одному концу пары у каждого \\
+эхо, сокет UNIX & \texttt{AF\_UNIX}, \texttt{SOCK\_STREAM} & путь \texttt{echo\_socket} & последовательное, в одном процессе \\
+\texttt{sock\_c\_i} & \texttt{AF\_INET}, \texttt{SOCK\_STREAM} & \texttt{0.0.0.0:6996}, \texttt{127.0.0.1:6996} & параллельное: \texttt{fork} на каждое соединение \\
+\texttt{sock\_c\_u} & \texttt{AF\_UNIX}, \texttt{SOCK\_STREAM} & путь \texttt{my\_sock} & одно соединение, десять сообщений, затем завершение \\
+два клиента & \texttt{AF\_UNIX}, \texttt{SOCK\_STREAM} & путь \texttt{echo\_socket} & последовательное, второй клиент ждёт в очереди \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Различие между локальным и сетевым вариантом сводится к адресу и к области действия: путь в файловой системе против пары IP:порт. Набор вызовов при этом одинаковый~--- \texttt{socket}, \texttt{bind}, \texttt{listen}, \texttt{accept}, \texttt{connect}, обмен и \texttt{close}; меняются только структура адреса и способ её заполнения. \texttt{socketpair} стоит особняком: это единственный случай, где сокет не имеет адреса и не требует ни \texttt{bind}, ни \texttt{connect}.
+
+\section{Выводы}
+
+\begin{enumerate}
+  \item Соединение на потоковом сокете строится из фиксированной последовательности вызовов. Сервер проходит \texttt{socket}, \texttt{bind}, \texttt{listen}, \texttt{accept}, обмен и \texttt{close}; клиент~--- \texttt{socket}, \texttt{connect}, обмен и \texttt{close}. \texttt{socketpair} заменяет всю серверную часть одним вызовом, потому что оба конца пары создаются сразу и уже связаны.
+  \item Обмен по сокету не зависит от соотношений \texttt{sleep} в программе \texttt{socketpair}: \texttt{read} и \texttt{write} блокирующие, опоздавшая сторона ждёт партнёра, данные и их порядок сохраняются. Задержки задают только темп обмена; видимая перестановка строк при перенаправлении вывода объясняется буферизацией \texttt{stdout}, а не работой сокета.
+  \item Сокеты опытов 2, 4 и 5 принадлежат семейству \texttt{AF\_UNIX} (\texttt{PF\_UNIX}) и имеют тип \texttt{SOCK\_STREAM}. Сокеты опыта 3~--- \texttt{AF\_INET}, \texttt{SOCK\_STREAM}. Тип во всех опытах один и тот же: потоковый, с установлением соединения и гарантированным порядком байт.
+  \item Файл в текущем каталоге появляется потому, что адрес сокета \texttt{AF\_UNIX}~--- это путь: \texttt{bind} создаёт в файловой системе inode типа сокета с именем \texttt{echo\_socket} или \texttt{my\_sock}. Клиент находит сервер по этому имени, а не по номеру порта. Имя переживает завершение процесса, поэтому перед \texttt{bind} выполняется \texttt{unlink}, а \texttt{sock\_c\_u\_srv} дополнительно удаляет его в \texttt{clean\_up}.
+  \item Порядок байт в адресе и в номере порта задаётся сетевым стандартом: \texttt{htons} и \texttt{htonl} при заполнении \texttt{sockaddr\_in}, обратная перестановка при печати. В \texttt{get\_serv} без перестановки вместо 80 было бы напечатано 20480, что подтверждает необходимость преобразования на little-endian машине.
+  \item Модифицированный эхо-сервер печатает каждый принятый запрос, поэтому работа с несколькими клиентами видна в его окне. Обслуживание осталось последовательным: \texttt{listen} с очередью 5 позволяет клиентам подключиться, но обработка следующего соединения начинается только после \texttt{close} предыдущего. Параллельная обработка в опыте 3 достигается только явным \texttt{fork}.
+  \item Автоматический прогон подтверждает все пункты задания: 30 проверок, 0 отказов. Проверяются наблюдаемые признаки~--- файл-сокет, состояние \texttt{ss}, число и содержание сообщений в логах, регистр ответа, удаление сокета после \texttt{clean\_up}.
+\end{enumerate}
+
+\end{document}

@@ -1,0 +1,502 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage[russian]{babel}
+\setmainfont{Times New Roman}
+\setmonofont{Consolas}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{fancyvrb}
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,columns=fullflexible,keepspaces=true,frame=single,tabsize=2}
+\fvset{fontsize=\footnotesize,frame=single,tabsize=2}
+\setlength{\emergencystretch}{2em}
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{0.5cm}
+  {\normalsize Министерство науки и высшего образования Российской Федерации\par}
+  \vspace{0.6cm}
+  {\normalsize Санкт-Петербургский политехнический университет Петра Великого\par}
+  {\normalsize Институт компьютерных наук и кибербезопасности\par}
+  {\normalsize Высшая школа программной инженерии\par}
+  \vspace{2.5cm}
+  {\large Отчёт по лабораторной работе\par}
+  \vspace{0.4cm}
+  {\Large\bfseries Сетевое экранирование. Работа с iptables\par}
+  \vspace{1.2cm}
+  {\normalsize Направление подготовки 09.03.04 «Программная инженерия»\par}
+  {\normalsize Дисциплина «Сети и телекоммуникации»\par}
+  \vfill
+  \begin{tabular}{@{}ll@{}}
+    Выполнил:      & Лузан Р. Д.   \\[0.4em]
+    Группа:        & 5130904/40321 \\[0.4em]
+    Преподаватель: & Шмаков В. Э.  \\
+  \end{tabular}
+  \vfill
+  {\normalsize Санкт-Петербург\\ 2026\par}
+\end{titlepage}
+
+\section{Задание}
+
+Текст задания из методички (скопирован дословно, включая опечатки источника):
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+- Войдите в систему и определите IP-адрес вашего компьютера.
+Используйте утилиты ifconfig или ip. Просмотрите текущие
+правила, установленные в iptables: sudo iptables -L
+(Сбрасываются правила sudo iptables -F)
+Никогда не сохраняйте вводимые правила командами типа save .
+Результаты выполнения ваших команд и вводимых правил,
+проверяйте и фиксируйте в отчете по лабораторной работе.
+- Для целей безопасности и сокрытия внутренней сетевой
+инфраструктуры ICMP ping запросы извне можно запретить :
+sudo iptables -A INPUT -p icmp --icmp-type echo-request -j DROP
+- Чтобы открыть хост для входящих ICMP запросов и исходящих
+ICMP ответов выполняются правила:
+sudo iptables -I INPUT -i eth0 -p icmp --icmp-type 8 -s 0/0 -d
+$SERVER_IP -m state --state NEW, ESTABLISHED, RELATED -j ACCEPT
+
+sudo iptables -I OUTPUT -i eth0 -p icmp --icmp-type 0 -s
+$SERVER_IP --d 0/0 -m state –state ESTABLISHED, RELATED -j
+ACCEPT
+где: $SERVER_IP
+- IP-адрес хоста,
+icmp-type 8
+- эхо-запрос,
+icmp-type 0
+- эхо-ответ,
+0/0
+- любой адрес.
+
+- Ограничить ping запросы определенным количеством в единицу
+времени можно:
+sudo iptables -A INPUT -p icmp -m icmp -m limit -limit 1/second
+-j ACCEPT
+
+- Заблокировать все входящие запросы с определенного
+адреса (например, 192.168.0.6) можно:
+sudo iptables -A INPUT -s 192.168.0.6 -j DROP
+- Чтобы не пропускать все входящие запросы порта 80, надо
+выполнить:
+sudo iptables -A INPUT -p tcp –-dport 80 -j DROP
+- Если необходимо заблокировать входящий запрос порта 80 с
+определенного адреса (например, 192.168.0.6), тогда:
+sudo iptables -A INPUT -p tcp -s 192.168.0.6 –-dport 80 -j DROP
+- Сбросить трафик с определенного (00:0F:EA:91:04:08) MAC адреса:
+sudo iptables -A INPUT -m mac –mac-source 00:0F:EA:91:04:08 -j
+DROP
+
+или разрешить только для протокола TCP:
+sudo iptables -A INPUT -p tcp --destination-port 22 -m mac –macsource
+00:0F:EA:91:04:08 -j ACCEPT
+\end{Verbatim}
+\end{minipage}
+
+Стенд: WSL2 с Ubuntu 20.04.6 LTS, iptables 1.8.4 (legacy), команды выполняются от root. Второй хост~--- Windows, он же шлюз по умолчанию с адресом \texttt{172.28.192.1}. Проверки выполняются из Windows: \texttt{ping} и \texttt{curl} запускаются вызовом \texttt{cmd.exe} из того же сценария, поэтому в отчёте видно обе стороны опыта подряд.
+
+\section{Теория}
+
+\subsection*{Таблицы и цепочки}
+
+\begin{center}
+\begin{tabular}{@{}lp{4.0cm}p{6.4cm}@{}}
+\toprule
+Таблица & Когда работает & Что решает \\
+\midrule
+\texttt{filter} & при каждом пакете & пропускать или отбросить (\texttt{ACCEPT}, \texttt{DROP}, \texttt{REJECT}) \\
+\texttt{nat} & при первом пакете соединения & подмена адресов и портов (\texttt{SNAT}, \texttt{DNAT}, \texttt{MASQUERADE}) \\
+\texttt{mangle} & до и после маршрутизации & правка заголовков (TOS, TTL, метки) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+В таблице \texttt{filter} три встроенные цепочки: \texttt{INPUT} (пакеты, адресованные этому хосту), \texttt{OUTPUT} (пакеты самого хоста), \texttt{FORWARD} (пакеты, проходящие насквозь). Правило~--- это набор условий и одно действие. Условия проверяются сверху вниз, и первое совпавшее правило определяет судьбу пакета; если не совпало ни одно, применяется политика цепочки (\texttt{-P}).
+
+\subsection*{ACCEPT, DROP и REJECT}
+
+\texttt{ACCEPT} пропускает пакет, \texttt{DROP} молча выбрасывает его, \texttt{REJECT} отвечает отправителю отказом (\texttt{icmp-port-unreachable} для TCP или \texttt{icmp-admin-prohibited} в общем случае). Разница видна на стороне клиента: при \texttt{DROP} клиент ждёт таймаута, при \texttt{REJECT} сразу получает \texttt{Connection refused}. В опытах ниже используется \texttt{DROP}, поэтому \texttt{ping} и \texttt{curl} именно ждут, а не получают отказ.
+
+\subsection*{Добавление и вставка}
+
+\texttt{-A} добавляет правило в конец цепочки, \texttt{-I} вставляет в начало (или перед указанным номером), \texttt{-D} удаляет, \texttt{-F} очищает цепочку. Порядок важен: если в цепочке уже стоит \texttt{DROP}, добавленное после него правило \texttt{ACCEPT} не сработает никогда. Именно поэтому в опыте 4 разрешение вставляется через \texttt{-I}, а не добавляется через \texttt{-A}.
+
+\subsection*{Модули расширения}
+
+\texttt{-p}, \texttt{-s}, \texttt{--dport}~--- базовые условия по протоколу, адресу и порту. Дополнительно подключаются модули: \texttt{-m state} (или \texttt{-m conntrack}) даёт состояния \texttt{NEW}, \texttt{ESTABLISHED}, \texttt{RELATED}, \texttt{-m limit} ограничивает частоту совпадений, \texttt{-m mac} проверяет MAC-адрес источника. Модуль~--- это разделяемый объект ядра; если он не загружен, iptables отвечает ошибкой <<No chain/target/match by that name>>, и правило не создаётся.
+
+\subsection*{Почему правила исчезают после перезапуска}
+
+iptables~--- интерфейс к таблицам в памяти ядра. Правила живут, пока жив экземпляр WSL: при его остановке ядро и все таблицы уничтожаются, а при следующем старте создаётся новый экземпляр с пустыми цепочками. Чтобы правила сохранялись, нужны \texttt{iptables-save} и \texttt{iptables-restore} (в этой работе они намеренно не вызываются).
+
+\subsection*{Почему отдельная цепочка}
+
+В этой WSL работают k3s и Docker, и они держат в \texttt{INPUT} свои правила (цепи \texttt{KUBE-*}, \texttt{DOCKER-*}). Команда \texttt{iptables -F} очистила бы их и сломала бы работу кластера на этой машине. Поэтому опыты ставятся в собственную цепочку \texttt{LAB\_IN}, которая подключается к \texttt{INPUT} первой, а после опытов удаляется целиком. Исходные правила при этом не меняются~--- это видно в первом и последнем опыте.
+
+\section{Опыт 1. Правила до вмешательства}
+
+\noindent\textbf{Задание.} «Войдите в систему и определите IP-адрес вашего компьютера. Используйте утилиты ifconfig или ip. Просмотрите текущие правила, установленные в iptables: sudo iptables -L»
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ uname -sr
+Linux 5.15.167.4-microsoft-standard-WSL2
+$ iptables -V
+iptables v1.8.4 (legacy)
+$ ip -4 addr show eth0 | grep inet
+    inet 172.28.205.49/20 brd 172.28.207.255 scope global eth0
+$ ip route | grep default
+default via 172.28.192.1 dev eth0 proto kernel
+IP WSL=172.28.205.49  шлюз (Windows)=172.28.192.1  MAC шлюза=00:15:5d:19:8d:ad
+
+$ iptables -S | wc -l
+217
+$ iptables -L INPUT -n -v --line-numbers | head -8
+Chain INPUT (policy ACCEPT 2740 packets, 504K bytes)
+num   pkts bytes target     prot opt in   out   source      destination
+1     2985  557K KUBE-ROUTER-INPUT  all  --  *    *     0.0.0.0/0   0.0.0.0/0
+2        0     0 KUBE-PROXY-FIREWALL  all  --  *    *     0.0.0.0/0   0.0.0.0/0
+3     2740  504K KUBE-NODEPORTS  all  --  *    *     0.0.0.0/0   0.0.0.0/0
+4        0     0 KUBE-EXTERNAL-SERVICES  all  --  *    *   0.0.0.0/0   0.0.0.0/0
+5     2740  504K KUBE-FIREWALL  all  --  *    *     0.0.0.0/0   0.0.0.0/0
+6        0     0 ACCEPT  all  --  *    *     0.0.0.0/0   0.0.0.0/0  mark match 0x20000/0x20000
+
+$ iptables -t nat -L PREROUTING -n -v
+Chain PREROUTING (policy ACCEPT 37 packets, 5496 bytes)
+ pkts bytes target     prot opt in   out   source      destination
+  445 60306 KUBE-SERVICES  all  --  *    *     0.0.0.0/0   0.0.0.0/0
+    9   663 CNI-HOSTPORT-DNAT  all  --  *    *     0.0.0.0/0   0.0.0.0/0
+    8   579 DOCKER  all  --  *    *     0.0.0.0/0   0.0.0.0/0
+\end{Verbatim}
+\end{minipage}
+
+В цепочке \texttt{INPUT} нет ни одного правила, написанного руками: все 217 правил созданы k3s и Docker. Политика \texttt{INPUT}~--- \texttt{ACCEPT}, поэтому сейчас хост принимает всё. Именно из-за этих правил очищать таблицу через \texttt{-F} нельзя: вместе с ними исчезнет маршрутизация служб кластера.
+
+\section{Опыт 2. Своя цепочка для опытов}
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ iptables -N LAB_IN; iptables -I INPUT 1 -j LAB_IN
+$ iptables -L INPUT -n -v --line-numbers | head -5
+Chain INPUT (policy ACCEPT 0 packets, 0 bytes)
+num   pkts bytes target     prot opt in   out   source      destination
+1        0     0 LAB_IN  all  --  *    *     0.0.0.0/0   0.0.0.0/0
+2     2985  557K KUBE-ROUTER-INPUT  all  --  *    *  0.0.0.0/0   0.0.0.0/0
+3        0     0 KUBE-PROXY-FIREWALL  all  --  *    *  0.0.0.0/0   0.0.0.0/0
+$ iptables -L LAB_IN -n -v
+Chain LAB_IN (1 references)
+ pkts bytes target     prot opt in   out   source      destination
+\end{Verbatim}
+\end{minipage}
+
+Цепочка \texttt{LAB\_IN} вставлена первым правилом \texttt{INPUT} и пока пуста, поэтому пропускает всё: пустая цепочка без совпавших правил возвращает управление в \texttt{INPUT} и не влияет на решение. Всё, что будет добавлено дальше, попадёт в неё, а исходные правила останутся нетронутыми.
+
+\section{Опыт 3. Исходная проверка связности}
+
+\noindent\textbf{Задание.} «Результаты выполнения ваших команд и вводимых правил, проверяйте и фиксируйте в отчете по лабораторной работе.»
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ ping -n 4 172.28.205.49   (Windows)
+
+Pinging 172.28.205.49 with 32 bytes of data:
+Reply from 172.28.205.49: bytes=32 time<1ms TTL=64
+Reply from 172.28.205.49: bytes=32 time<1ms TTL=64
+Reply from 172.28.205.49: bytes=32 time<1ms TTL=64
+Reply from 172.28.205.49: bytes=32 time<1ms TTL=64
+
+Ping statistics for 172.28.205.49:
+    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),
+\end{Verbatim}
+\end{minipage}
+
+\section{Опыт 4. Запрет входящих эхо-запросов}
+
+\noindent\textbf{Задание.} «Для целей безопасности и сокрытия внутренней сетевой инфраструктуры ICMP ping запросы извне можно запретить : sudo iptables -A INPUT -p icmp --icmp-type echo-request -j DROP»
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ iptables -A LAB_IN -p icmp --icmp-type echo-request -j DROP
+$ ping -n 4 172.28.205.49   (Windows)
+
+Pinging 172.28.205.49 with 32 bytes of data:
+Request timed out.
+Request timed out.
+Request timed out.
+Request timed out.
+
+Ping statistics for 172.28.205.49:
+    Packets: Sent = 4, Received = 0, Lost = 4 (100% loss),
+$ iptables -L LAB_IN -n -v
+Chain LAB_IN (1 references)
+ pkts bytes target  prot opt in  out  source     destination
+    4   240 DROP    icmp --  *   *    0.0.0.0/0  0.0.0.0/0   icmptype 8
+\end{Verbatim}
+\end{minipage}
+
+Счётчик правила показывает 4 пакета и 240 байт~--- ровно столько отправил \texttt{ping -n 4}. Хост стал невидим для эхо-запросов: клиент ждёт ответа и сообщает о 100\% потерь, а не об отказе. Если заменить \texttt{DROP} на \texttt{REJECT}, Windows получила бы \texttt{Destination host unreachable} сразу, и картина была бы иной.
+
+\section{Опыт 5. Разрешение ICMP в обе стороны}
+
+\noindent\textbf{Задание.} «Чтобы открыть хост для входящих ICMP запросов и исходящих ICMP ответов выполняются правила:»
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ iptables -I LAB_IN 1 -p icmp --icmp-type echo-request -d 172.28.205.49 \
+      -m state --state NEW,ESTABLISHED,RELATED -j ACCEPT
+$ iptables -I OUTPUT 1 -p icmp --icmp-type echo-reply -s 172.28.205.49 \
+      -m state --state ESTABLISHED,RELATED -j ACCEPT
+$ ping -n 4 172.28.205.49   (Windows)
+Reply from 172.28.205.49: bytes=32 time<1ms TTL=64
+Reply from 172.28.205.49: bytes=32 time<1ms TTL=64
+Reply from 172.28.205.49: bytes=32 time<1ms TTL=64
+Reply from 172.28.205.49: bytes=32 time<1ms TTL=64
+    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),
+$ iptables -L LAB_IN -n -v
+Chain LAB_IN (1 references)
+ pkts bytes target  prot opt in  out  source     destination
+    4   240 ACCEPT  icmp --  *   *    0.0.0.0/0  172.28.205.49   icmptype 8 state NEW,RELATED,ESTABLISHED
+    4   240 DROP    icmp --  *   *    0.0.0.0/0  0.0.0.0/0       icmptype 8
+$ iptables -L OUTPUT -n -v | head -4
+Chain OUTPUT (policy ACCEPT 731 packets, 256K bytes)
+ pkts bytes target  prot opt in  out  source         destination
+    4   240 ACCEPT  icmp --  *   *    172.28.205.49  0.0.0.0/0  icmptype 0 state RELATED,ESTABLISHED
+\end{Verbatim}
+\end{minipage}
+
+Ключевая деталь~--- вставка через \texttt{-I}, а не добавление через \texttt{-A}: разрешение оказалось выше запрета, иначе \texttt{DROP} сработал бы первым и \texttt{ACCEPT} не был бы достигнут. Оба правила сработали по четыре раза, то есть каждому запросу соответствует ровно один ответ, и счётчики совпадают.
+
+Тип 8~--- эхо-запрос, он приходит на \texttt{INPUT}; тип 0~--- эхо-ответ, он уходит через \texttt{OUTPUT}. Разные типы в разных цепочках нужны потому, что запрос и ответ~--- разные пакеты с разными направлениями, и правило для одного не покрывает другой.
+
+\section{Опыт 6. Ограничение частоты}
+
+\noindent\textbf{Задание.} «Ограничить ping запросы определенным количеством в единицу времени можно: sudo iptables -A INPUT -p icmp -m icmp -m limit -limit 1/second -j ACCEPT»
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ iptables -F LAB_IN
+$ iptables -A LAB_IN -p icmp --icmp-type echo-request \
+      -m limit --limit 1/minute --limit-burst 1 -j ACCEPT
+$ iptables -A LAB_IN -p icmp -j DROP
+$ ping -n 6 172.28.205.49   (Windows, шесть запросов подряд)
+Reply from 172.28.205.49: bytes=32 time<1ms TTL=64
+Request timed out.
+Request timed out.
+Request timed out.
+Request timed out.
+Request timed out.
+    Packets: Sent = 6, Received = 1, Lost = 5 (83% loss),
+$ iptables -L LAB_IN -n -v
+Chain LAB_IN (1 references)
+ pkts bytes target  prot opt in  out  source     destination
+    1    60 ACCEPT  icmp --  *   *    0.0.0.0/0  0.0.0.0/0  icmptype 8 limit: avg 1/min burst 1
+    5   300 DROP    icmp --  *   *    0.0.0.0/0  0.0.0.0/0
+\end{Verbatim}
+\end{minipage}
+
+Модуль \texttt{limit} считает совпадения в своей внутренней корзине: \texttt{--limit 1/minute} разрешает одно совпадение в минуту, \texttt{--limit-burst 1} задаёт размер стартового запаса. Первый запрос попал в запас и был принят, остальные пять превысили лимит и ушли в следующее правило, где их ждал \texttt{DROP}. Счётчики 1 и 5 точно соответствуют поведению \texttt{ping}: один ответ, пять потерь.
+
+Если убрать второе правило, потерянные пакеты не будут отброшены, а продолжат обработку по цепочке, то есть лимит сам по себе ничего не блокирует~--- он только считает совпадения, и решение принимает следующее правило.
+
+\section{Опыт 7. Блокировка входящих на порт}
+
+\noindent\textbf{Задание.} «Чтобы не пропускать все входящие запросы порта 80, надо выполнить: sudo iptables -A INPUT -p tcp –-dport 80 -j DROP»
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ curl -s -m 3 -I http://172.28.205.49:8080/   (Windows, до правила)
+HTTP/1.0 200 OK
+Server: SimpleHTTP/0.6 Python/3.8.10
+Date: Fri, 27 Nov 2026 13:43:11 GMT
+Content-type: text/html; charset=utf-8
+Content-Length: 1525
+
+$ iptables -A LAB_IN -p tcp --dport 8080 -j DROP
+$ curl -s -m 3 -I http://172.28.205.49:8080/   (Windows, после правила)
+
+$ iptables -L LAB_IN -n -v
+Chain LAB_IN (1 references)
+ pkts bytes target  prot opt in out source     destination
+    1    60 ACCEPT  icmp --  *  *   0.0.0.0/0  0.0.0.0/0    icmptype 8 limit: avg 1/min burst 1
+    5   300 DROP    icmp --  *  *   0.0.0.0/0  0.0.0.0/0
+    3   180 DROP    tcp  --  *  *   0.0.0.0/0  0.0.0.0/0    tcp dpt:8080
+\end{Verbatim}
+\end{minipage}
+
+До правила Windows получила полноценный ответ \texttt{200 OK} от \texttt{SimpleHTTP/0.6 Python/3.8.10}, после правила \texttt{curl} не напечатал ничего: соединение не установилось, и по истечении \texttt{-m 3} клиент сдался. Счётчик \texttt{DROP} равен 3~--- это повторные попытки \texttt{curl} (SYN, повтор и ещё один), все три пакета были отброшены.
+
+\section{Опыт 8. Порт 80: почему правило в \texttt{filter} не работает}
+
+Порт 80 на этой WSL занят не приложением, а службой кластера, и трафик к нему проходит через DNAT.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ curl -s -m 3 -I http://172.28.205.49:80/   (Windows, до правила)
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+Date: Fri, 27 Nov 2026 13:43:14 GMT
+
+$ iptables -A LAB_IN -p tcp --dport 80 -j DROP
+$ curl -s -m 3 -I http://172.28.205.49:80/   (Windows: ответ не изменился)
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+Date: Fri, 27 Nov 2026 13:43:15 GMT
+
+$ iptables -L LAB_IN -n -v   (у правила dpt:80 счётчик нулевой)
+    0     0 DROP    tcp  --  *  *   0.0.0.0/0  0.0.0.0/0   tcp dpt:80
+
+$ iptables -t nat -L PREROUTING -n -v
+Chain PREROUTING (policy ACCEPT 29 packets, 3867 bytes)
+ pkts bytes target     prot opt in out source     destination
+  510 68629 KUBE-SERVICES  all  --  *  *   0.0.0.0/0  0.0.0.0/0
+   18  1203 CNI-HOSTPORT-DNAT  all  --  *  *  0.0.0.0/0  0.0.0.0/0
+   17  1119 DOCKER  all  --  *  *   0.0.0.0/0  0.0.0.0/0
+\end{Verbatim}
+\end{minipage}
+
+Правило \texttt{DROP} с условием \texttt{--dport 80} в цепочке \texttt{LAB\_IN} не сработало ни разу: счётчик 0, а ответ \texttt{404} пришёл как ни в чём не бывало. Причина видна в таблице \texttt{nat}: в \texttt{PREROUTING} первой стоит \texttt{KUBE-SERVICES}, а за ней \texttt{CNI-HOSTPORT-DNAT}. Эти цепочки подменяют адрес и порт назначения до того, как пакет доходит до \texttt{filter}. После DNAT у пакета уже не порт 80, а порт пода в сети \texttt{10.42.0.0/16}, поэтому условие \texttt{--dport 80} в \texttt{filter} не совпадает.
+
+Работающий способ~--- отбросить пакет до DNAT. Таблица \texttt{mangle} получает пакет раньше \texttt{nat}:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ iptables -t mangle -I PREROUTING 1 -p tcp --dport 80 -j DROP
+$ curl -s -m 3 -I http://172.28.205.49:80/   (Windows: теперь тишина)
+
+$ iptables -t mangle -L PREROUTING -n -v | head -4
+Chain PREROUTING (policy ACCEPT 557 packets, 75230 bytes)
+ pkts bytes target  prot opt in out source     destination
+    2   120 DROP    tcp  --  *  *   0.0.0.0/0  0.0.0.0/0   tcp dpt:80
+$ curl -s -m 3 -I http://172.28.205.49:80/   (Windows: доступ вернулся)
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+\end{Verbatim}
+\end{minipage}
+
+Здесь счётчик равен 2 и \texttt{curl} молчит, то есть правило сработало. Порядок обхода цепочек для входящего пакета: \texttt{mangle PREROUTING} \(\to\) \texttt{nat PREROUTING} (здесь DNAT) \(\to\) \texttt{filter INPUT}. Правило в \texttt{filter} видит уже подменённый порт, правило в \texttt{mangle}~--- исходный. Это же объясняет, почему в таблице \texttt{nat} нельзя поставить \texttt{DROP}: при попытке iptables отвечает \texttt{The "nat" table is not intended for filtering, the use of DROP is therefore inhibited}.
+
+\section{Опыт 9. Блокировка по адресу источника}
+
+{\sloppy\noindent\textbf{Задание.} «Заблокировать все входящие запросы с определенного адреса (например, 192.168.0.6) можно: sudo iptables -A INPUT -s 192.168.0.6 -j DROP»\par}
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ iptables -I LAB_IN 1 -s 172.28.192.1 -j DROP
+$ ping -n 4 172.28.205.49   (Windows)
+
+Pinging 172.28.205.49 with 32 bytes of data:
+Request timed out.
+Request timed out.
+Request timed out.
+Request timed out.
+
+Ping statistics for 172.28.205.49:
+    Packets: Sent = 4, Received = 0, Lost = 4 (100% loss),
+$ iptables -L LAB_IN -n -v --line-numbers
+Chain LAB_IN (1 references)
+num   pkts bytes target  prot opt in out source        destination
+1        4   240 DROP    all  --  *  *   172.28.192.1  0.0.0.0/0
+2        1    60 ACCEPT  icmp --  *  *   0.0.0.0/0     0.0.0.0/0   icmptype 8 limit: avg 1/min burst 1
+3        5   300 DROP    icmp --  *  *   0.0.0.0/0     0.0.0.0/0
+4        3   180 DROP    tcp  --  *  *   0.0.0.0/0     0.0.0.0/0   tcp dpt:8080
+$ iptables -D LAB_IN -s 172.28.192.1 -j DROP   (снимаем правило)
+\end{Verbatim}
+\end{minipage}
+
+Здесь важна позиция. Правило вставлено через \texttt{-I LAB\_IN 1}, то есть перед разрешением ICMP, оставшимся от предыдущего опыта. Если бы оно было добавлено через \texttt{-A} в конец, оно оказалось бы после \texttt{ACCEPT} и не сработало бы: пакет от \texttt{172.28.192.1} уже был бы принят правилом №2. Счётчик 4 показывает, что все четыре эхо-запроса дошли до нового правила и были отброшены.
+
+Блокировка по адресу~--- самое широкое правило из всех: условие \texttt{-s} без \texttt{-p} действует на все протоколы, поэтому одновременно перестают работать и \texttt{ping}, и \texttt{curl}, и любой другой обмен с этим адресом.
+
+\section{Опыт 10. Фильтрация по MAC}
+
+\noindent\textbf{Задание.} «Сбросить трафик с определенного (00:0F:EA:91:04:08) MAC адреса: sudo iptables -A INPUT -m mac –mac-source 00:0F:EA:91:04:08 -j DROP», «или разрешить только для протокола TCP: sudo iptables -A INPUT -p tcp --destination-port 22 -m mac –macsource 00:0F:EA:91:04:08 -j ACCEPT»
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ modprobe xt_mac
+modprobe: FATAL: Module xt_mac not found in directory
+/lib/modules/5.15.167.4-microsoft-standard-WSL2
+$ iptables -A LAB_IN -m mac --mac-source 00:15:5d:19:8d:ad -j DROP
+iptables v1.8.4 (legacy): Couldn't load match `mac':
+No such file or directory
+\end{Verbatim}
+\end{minipage}
+
+Модуль \texttt{xt\_mac} в ядре WSL отсутствует, поэтому расширение \texttt{-m mac} в iptables недоступно: команда завершается ошибкой загрузки модуля, и правило не создаётся. То же условие выражается средствами nftables, где проверка \texttt{ether saddr} встроена в ядро.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ nft add table ip lab
+$ nft 'add chain ip lab input_hook { type filter hook input priority -10; policy accept; }'
+$ nft add rule ip lab input_hook ether saddr 00:15:5d:19:8d:ad counter drop
+$ nft list chain ip lab input_hook
+table ip lab {
+	chain input_hook {
+		type filter hook input priority filter - 10; policy accept;
+		ether saddr 00:15:5d:19:8d:ad counter packets 0 bytes 0 drop
+	}
+}
+$ ping -n 4 172.28.205.49   (Windows)
+Request timed out.
+Request timed out.
+Request timed out.
+Request timed out.
+    Packets: Sent = 4, Received = 0, Lost = 4 (100% loss),
+$ nft list chain ip lab input_hook   (счётчик вырос)
+table ip lab {
+	chain input_hook {
+		type filter hook input priority filter - 10; policy accept;
+		ether saddr 00:15:5d:19:8d:ad counter packets 8 bytes 400 drop
+	}
+}
+\end{Verbatim}
+\end{minipage}
+
+Счётчик вырос с 0 до 8 пакетов и 400 байт: четыре эхо-запроса и четыре сопутствующих пакета были отброшены по MAC-адресу источника, и \texttt{ping} из Windows не получил ни одного ответа. Приоритет \texttt{-10} ставит эту цепочку раньше обычной \texttt{filter} (приоритет 0), поэтому проверка MAC выполняется до всех остальных правил.
+
+MAC-адрес шлюза взят из таблицы соседей: \texttt{ip neigh show 172.28.192.1} выдаёт \texttt{lladdr 00:15:5d:19:8d:ad}. Фильтрация по MAC работает только для входящего трафика и только в пределах одного широковещательного домена: адрес источника в кадре меняется на каждом маршрутизаторе, поэтому за пределы локальной сети такое условие не переносится.
+
+\section{Опыт 11. Уборка}
+
+\noindent\textbf{Задание.} «Никогда не сохраняйте вводимые правила командами типа save .»
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ iptables -S | head -8
+-P INPUT ACCEPT
+-P FORWARD DROP
+-P OUTPUT ACCEPT
+-N DOCKER
+-N DOCKER-BRIDGE
+-N DOCKER-CT
+-N DOCKER-FORWARD
+-N DOCKER-ISOLATION-STAGE-1
+$ iptables -L INPUT -n -v --line-numbers | head -8
+Chain INPUT (policy ACCEPT 17 packets, 3863 bytes)
+num   pkts bytes target     prot opt in out source     destination
+1    20482 3517K KUBE-ROUTER-INPUT  all  --  *  *  0.0.0.0/0   0.0.0.0/0
+2        5   300 KUBE-PROXY-FIREWALL  all  --  *  *  0.0.0.0/0   0.0.0.0/0
+3    18947 3175K KUBE-NODEPORTS  all  --  *  *   0.0.0.0/0   0.0.0.0/0
+4        5   300 KUBE-EXTERNAL-SERVICES  all  --  *  *  0.0.0.0/0   0.0.0.0/0
+5    18947 3175K KUBE-FIREWALL  all  --  *  *   0.0.0.0/0   0.0.0.0/0
+\end{Verbatim}
+\end{minipage}
+
+Цепочки \texttt{LAB\_IN} в списке нет, первым правилом \texttt{INPUT} снова стоит \texttt{KUBE-ROUTER-INPUT}, политики не менялись. Таблица \texttt{nft} удалена, правила в \texttt{mangle} и в \texttt{OUTPUT} сняты, веб-сервер остановлен. Кластер k3s всё это время продолжал работать, потому что его правила не затрагивались.
+
+\section{Выводы}
+
+\begin{enumerate}
+  \item iptables~--- интерфейс к таблицам ядра, поэтому правила существуют только в памяти текущего экземпляра WSL. Без \texttt{iptables-save} и \texttt{iptables-restore} они исчезают при перезапуске, и это не ошибка, а штатное поведение.
+  \item Порядок правил важнее их количества: \texttt{-A} добавляет в конец, \texttt{-I} в начало. В опыте 5 разрешение пришлось вставить перед запретом, а в опыте 9~--- блокировку по адресу перед разрешением ICMP; добавь их в конец, и ни одно не сработало бы.
+  \item \texttt{DROP} и \texttt{REJECT} дают разный наблюдаемый результат: с \texttt{DROP} клиент ждёт таймаута (100\% потерь в \texttt{ping}), с \texttt{REJECT} получил бы отказ сразу. Счётчики правил позволяют убедиться, что пакет действительно дошёл до правила.
+  \item \texttt{-m limit} не блокирует, а считает: блокировку выполняет следующее правило. С \texttt{--limit 1/minute --limit-burst 1} из шести запросов прошёл один, и счётчики 1/5 это подтверждают.
+  \item Состояние \texttt{ESTABLISHED,RELATED} и явное разрешение эхо-ответа в \texttt{OUTPUT} нужны, чтобы ответы на свои же запросы не отбрасывались. Разные типы ICMP (8 и 0) в разных цепочках~--- следствие того, что запрос и ответ идут в противоположных направлениях.
+  \item Порт в \texttt{filter} не всегда тот, что указан в \texttt{curl}: если в \texttt{PREROUTING} работает DNAT, условие \texttt{--dport 80} не совпадает, счётчик остаётся нулевым, а служба отвечает. Отбрасывать такой трафик нужно до DNAT~--- в \texttt{mangle PREROUTING}, потому что \texttt{DROP} в таблице \texttt{nat} запрещён.
+  \item Фильтрация по MAC в этом ядре недоступна через iptables (модуль \texttt{xt\_mac} отсутствует), но полностью выполнима в nftables: \texttt{ether saddr} с приоритетом \texttt{-10} перехватывает пакеты раньше \texttt{filter}, и счётчик подтверждает срабатывание.
+  \item Работа в отдельной цепочке, подключённой к \texttt{INPUT}, позволила провести все опыты и вернуть исходное состояние без \texttt{iptables -F}: 217 правил k3s и Docker остались на месте.
+\end{enumerate}
+
+\end{document}

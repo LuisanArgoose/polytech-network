@@ -1,0 +1,375 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage[russian]{babel}
+\setmainfont{Times New Roman}
+\setmonofont{Consolas}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{fancyvrb}
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,columns=fullflexible,keepspaces=true,frame=single,tabsize=2}
+\fvset{fontsize=\footnotesize,frame=single,tabsize=2}
+\setlength{\emergencystretch}{6em}
+\tolerance=3000
+\hbadness=10000
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{0.5cm}
+  {\normalsize Министерство науки и высшего образования Российской Федерации\par}
+  \vspace{0.6cm}
+  {\normalsize Санкт-Петербургский политехнический университет Петра Великого\par}
+  {\normalsize Институт компьютерных наук и кибербезопасности\par}
+  {\normalsize Высшая школа программной инженерии\par}
+  \vspace{2.5cm}
+  {\large Отчёт по лабораторной работе\par}
+  \vspace{0.4cm}
+  {\Large\bfseries Клиент-серверное приложение на сокетах L4: игра <<Угадай слово>>\par}
+  \vspace{1.2cm}
+  {\normalsize Направление подготовки 09.03.04 <<Программная инженерия>>\par}
+  {\normalsize Дисциплина <<Сети и телекоммуникации>>\par}
+  \vfill
+  \begin{tabular}{@{}ll@{}}
+    Выполнил:      & Лузан Р. Д.   \\[0.4em]
+    Группа:        & 5130904/40321 \\[0.4em]
+    Преподаватель: & Шмаков В. Э.  \\
+  \end{tabular}
+  \vfill
+  {\normalsize Санкт-Петербург\\ 2026\par}
+\end{titlepage}
+
+\section*{Задание}
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+1. Проанализируйте код программы server_game.cpp, иллюстри-
+рующей обмен данными с клиентскими приложениями по
+итеративной схеме.
+2. Скомпилируйте и запустите server_game.
+3. Запустите другой терминал и проверьте с него наличие в си-
+стеме созданного сервером сокета и то, что он находится в состо-
+янии LISTEN. Для этого выполните команду netstat -a | grep 1066.
+Проанализируйте вывод данной команды и объясните ее смысл.
+4. Запустите в качестве клиентского процесса утилиту telnet с
+параметрами: telnet localhost 1066. При организации коммуника-
+ции по сети на разных компьютерах вместо localhost при запуске
+клиента указывается IP-адрес компьютера, на котором был запу-
+щен сервер.
+5. Диалог с сервером заключается в угадывании слова. Оно вво-
+дится по буквам с клиентского терминала. При этом сервер вме-
+сто неугаданных букв выдает символы ”-”, а также считает число
+оставшихся неудачных попыток (всего их предусмотрено 12).
+6. Завершите серверное приложение с помощью сигнала kill,
+и затем определите командой netstat -a | grep 1066, когда исчезает
+из системы соединение на сокетах. Во время сеанса обмена также
+примените команду netstat -a | grep 1066, чтобы исследовать со-
+стояние соединения.
+7. Проделайте все заново, но запускайте не одно клиентское
+приложение (в виде telnet), а несколько экземпляров с разных
+терминалов, и попытайтесь работать с них одновременно.
+Проанализируйте, как сервер будет обслуживать запросы в этом
+случае.
+8. Модифицируйте программу server_game.cpp так, чтобы запросы
+от каждого из клиентов могли обслуживаться конкурентно,
+путем запуска для каждого нового соединения собственного
+нового процесса на сервере или потока. Проанализируйте, как
+обслуживаются запросы в случае конкурентной схемы работы
+сервера. Возможно также улучшить качество самой игровой
+функции guess_word() сервера.
+\end{Verbatim}
+\end{minipage}
+
+
+\section*{Стенд и сборка}
+
+Стенд~--- Ubuntu 20.04.6 LTS в WSL2 (ядро 5.15.167.4), компилятор gcc 9.4.0, CMake 4.5.1. Проект~--- один CMake-файл с двумя целями: \texttt{server\_game} (итеративная схема) и \texttt{server\_game\_multi} (конкурентная схема, п.~8). Стандарт C++11, флаг \texttt{-Wall}, сборка в каталог \texttt{build/}.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ cd pr2/src
+$ cmake -S . -B build
+-- The CXX compiler identification is GNU 9.4.0
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features - done
+-- Configuring done (1.6s)
+-- Generating done (0.2s)
+-- Build files have been written to: .../pr2/src/build
+
+$ cmake --build build -j"$(nproc)"
+[ 50%] Building CXX object CMakeFiles/server_game.dir/server_game.cpp.o
+[ 50%] Building CXX object CMakeFiles/server_game_multi.dir/server_game_multi.cpp.o
+[100%] Linking CXX executable server_game
+[100%] Linking CXX executable server_game_multi
+[100%] Built target server_game
+[100%] Built target server_game_multi
+\end{Verbatim}
+\end{minipage}
+
+Сборка проходит без предупреждений. Порт игры задан константой \texttt{SERVER\_GAME\_TCP\_PORT = 1066}.
+
+\section*{Итеративный сервер: разбор \texttt{server\_game.cpp}}
+
+Сервер проходит фиксированную последовательность вызовов: создаёт потоковый сокет \texttt{AF\_INET}, закрепляет за ним адрес \texttt{0.0.0.0:1066} вызовом \texttt{bind}, переводит сокет в режим прослушивания \texttt{listen(sock, 5)} и в бесконечном цикле извлекает соединения вызовом \texttt{accept}. Обработка соединения выполняется в том же процессе: пока \texttt{guess\_word} не вернётся, следующий \texttt{accept} не вызывается.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+while (1)  {
+client_len = sizeof(client);
+  if ((fd = accept(sock, (struct sockaddr *) &client, (socklen_t *)&client_len)) < 0)  {
+	perror("accepting connection");
+	exit(3);
+		}
+
+	printf("guess_word start\n");
+	fflush(stdout);
+
+	guess_word(fd, fd);
+	close(fd);
+   }
+\end{Verbatim}
+\end{minipage}
+
+Второй аргумент \texttt{listen} равен 5: это длина очереди соединений, которые ядро уже приняло, но приложение ещё не забрало через \texttt{accept}. Сама игра \texttt{guess\_word} получает один и тот же дескриптор как вход и как выход: чтение ответов клиента и запись состояния идут через один дуплексный сокет.
+
+Игровая функция улучшена в рамках п.~8: слово хранится как строка, завершённая нулём (\texttt{char word\_[MAXLEN] = "green"}), имя хоста получается через \texttt{gethostname}, результат \texttt{read} проверяется по \texttt{nread <= 0} (закрытие соединения клиентом), ввод telnet очищается от \texttt{CR LF}, регистр приводится к нижнему, на сокет установлен \texttt{SO\_REUSEADDR}. Схема обслуживания остаётся итеративной; конкурентная реализация описана ниже.
+
+Игра выбирает слово \texttt{green}. Начальное состояние~--- пять дефисов и 12 попыток. При каждой букве сервер заполняет все позиции, где эта буква встречается (одна буква \texttt{e} закрывает сразу две позиции), а при промахе уменьшает число попыток. Когда все позиции заполнены, игрок победил; когда попытки кончились, сервер показывает слово целиком.
+
+\section*{Сокет сервера в состоянии LISTEN (п.~3)}
+
+Сервер запущен в первом терминале, состояние сокета проверяется во втором командой из задания, затем той же командой с флагом \texttt{-p}, который добавляет столбец с идентификатором процесса:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ ./build/server_game &
+start to listen
+$ netstat -a | grep 1066
+tcp   0   0 0.0.0.0:1066   0.0.0.0:*   LISTEN
+unix  3  [ ] STREAM CONNECTED 106625  /run/systemd/journal/stdout
+$ netstat -antp | grep :1066
+tcp   0   0 0.0.0.0:1066   0.0.0.0:*   LISTEN   15344/./build/serve
+\end{Verbatim}
+\end{minipage}
+
+К серверу относится строка \texttt{tcp}: нулевые \texttt{Recv-Q} и \texttt{Send-Q}, локальный адрес \texttt{0.0.0.0:1066} (\texttt{INADDR\_ANY}~--- приём на всех интерфейсах), удалённый адрес \texttt{0.0.0.0:*} (у слушающего сокета пары нет), состояние \texttt{LISTEN} и владелец~--- процесс \texttt{server\_game} с PID 15344. Вторая строка посторонняя: \texttt{grep 1066} поймал unix-сокет с номером \texttt{106625}, где \texttt{1066} оказалось подстрокой, поэтому дальше используется шаблон \texttt{:1066}. Флаг \texttt{-a} показывает все сокеты, \texttt{-t} оставляет только TCP, \texttt{-n} печатает числовые адреса вместо имён служб, \texttt{-p} добавляет PID и имя процесса. Имя в последнем столбце обрезано до 15 символов~--- это ширина поля \texttt{comm}, поэтому видно \texttt{./build/serve} вместо полного пути. Смысл команды: сокет создан, привязан к порту 1066 и готов принимать соединения; backlog равен 5 (второй аргумент \texttt{listen}) и виден в колонке \texttt{Send-Q} у слушающего сокета.
+
+\section*{Диалог с сервером через telnet (п.~4, 5)}
+
+Клиент~--- \texttt{telnet localhost 1066}. Буквы вводятся по одной; сервер отвечает текущим состоянием слова и числом оставшихся попыток.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ telnet localhost 1066
+Trying 127.0.0.1...
+Connected to localhost.
+Escape character is '^]'.
+Playing on host: DESKTOP-RMA5CS3:
+
+ -----   12
+ g
+ g----   12
+ r
+ gr---   12
+ e
+ gree-   12
+ n
+ green   12
+You won! The word is green
+Connection closed by foreign host.
+\end{Verbatim}
+\end{minipage}
+
+Все четыре буквы угаданы с первой попытки, поэтому счётчик остался на 12. Буква \texttt{e} встречается в слове дважды и открывает сразу обе позиции: после неё маска стала \texttt{gree-}, то есть заполнены третья и четвёртая буквы. После победы сервер печатает итог и закрывает соединение, поэтому telnet сообщает \texttt{Connection closed by foreign host}.
+
+Если вводить буквы, которых в слове нет, счётчик уменьшается: на 12 промахах игра заканчивается сообщением \texttt{You lost. The word is green} и слово показывается целиком. Регистр не важен: \texttt{tolower} приводит ввод к нижнему регистру.
+
+\section*{Состояние соединения во время сеанса (п.~6)}
+
+Пока клиент подключён и держит сеанс, в системе видны два сокета одного соединения~--- на стороне сервера и на стороне клиента:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ netstat -antp | grep :1066 | grep ESTABLISHED
+tcp   0   0 127.0.0.1:40802  127.0.0.1:1066  ESTABLISHED 15381/telnet
+tcp   0   0 127.0.0.1:1066   127.0.0.1:40802 ESTABLISHED 15344/./build/serve
+\end{Verbatim}
+\end{minipage}
+
+Соединение описано парой адресов: серверный сокет \texttt{127.0.0.1:1066} и клиентский \texttt{127.0.0.1:40802} (этот номер ядро выдало клиенту автоматически). Состояние \texttt{ESTABLISHED} означает, что соединение установлено и обмен возможен. Владельцы разные: у серверной строки \texttt{server\_game} с PID 15344, у клиентской~--- \texttt{telnet} с PID 15381, причём в строке сервера локальным адресом служит порт 1066, а в строке клиента он стоит в поле удалённого адреса. Слушающий сокет продолжает существовать отдельной строкой с состоянием \texttt{LISTEN}: соединение живёт в новом сокете, который вернул \texttt{accept}, а исходный сокет по-прежнему слушает порт.
+
+\section*{Несколько клиентов при итеративной схеме (п.~7)}
+
+Запущены два клиента. Первый подключён и держит сеанс, второй в это время пытается получить приветствие:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ netstat -antp | grep :1066 | grep LISTEN
+tcp   1   0 0.0.0.0:1066   0.0.0.0:*   LISTEN   15344/./build/serve
+$ netstat -antp | grep :1066 | grep ESTABLISHED
+tcp   0   0 127.0.0.1:56324  127.0.0.1:1066  ESTABLISHED 15430/telnet
+tcp   0   0 127.0.0.1:1066   127.0.0.1:56328 ESTABLISHED -
+tcp   0   0 127.0.0.1:1066   127.0.0.1:56324 ESTABLISHED 15344/./build/serve
+tcp   0   0 127.0.0.1:56328  127.0.0.1:1066  ESTABLISHED 15434/telnet
+\end{Verbatim}
+\end{minipage}
+
+Второй клиент успешно прошёл \texttt{connect} и получил строку \texttt{Connected to localhost}, но приветствие \texttt{Playing on host} ему не пришло. На это указывают две детали. У слушающего сокета \texttt{Recv-Q} равен единице: одно соединение ядро уже приняло и держит в очереди, но приложение его не забрало. В строке второго соединения (\texttt{56328}) серверная сторона находится в состоянии \texttt{ESTABLISHED}, однако владельца нет~--- стоит прочерк, потому что сокет ещё не выдан процессу вызовом \texttt{accept}, им распоряжается только ядро. Первый клиент в это время находится внутри \texttt{guess\_word}, поэтому до следующего \texttt{accept} сервер не доходит. Обслуживание последовательное: одновременно в игре находится ровно один клиент. Backlog задаёт число соединений, ожидающих очереди, а не число одновременных игр.
+
+\section*{Завершение сервера сигналом kill (п.~6)}
+
+Сервер завершён командой \texttt{kill} (сигнал \texttt{SIGTERM} по умолчанию), в этот момент второй клиент ещё держал соединение. Сразу после этого проверено состояние порта:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ kill 15344
+$ netstat -an | grep :1066
+tcp   0   0 127.0.0.1:40802  127.0.0.1:1066  TIME_WAIT
+tcp   0   0 127.0.0.1:1066   127.0.0.1:56324 TIME_WAIT
+\end{Verbatim}
+\end{minipage}
+
+Слушающий сокет исчезает из системы сразу: процесс завершён, дескриптор закрыт ядром, состояние \texttt{LISTEN} больше не существует. Установленные соединения тоже закрываются. Остаются сокеты в состоянии \texttt{TIME\_WAIT}~--- это не соединение и не работающая программа, а запись о недавно закрытом соединении, которая живёт до 60 секунд (два раза по 30 секунд, максимальное время жизни сегмента в сети). Владельца у таких строк нет, поэтому в проверке с \texttt{-p} там стоит прочерк. Перезапуск в этом состоянии проходит успешно:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ ./build/server_game
+start to listen
+$ netstat -antp | grep :1066
+tcp   0   0 0.0.0.0:1066   0.0.0.0:*   LISTEN    15495/./build/serve
+tcp   0   0 127.0.0.1:40802  127.0.0.1:1066  TIME_WAIT -
+tcp   0   0 127.0.0.1:1066   127.0.0.1:56324 TIME_WAIT -
+\end{Verbatim}
+\end{minipage}
+
+Порт ещё занят записями \texttt{TIME\_WAIT}, но \texttt{SO\_REUSEADDR}, установленный на сокет до \texttt{bind}, разрешает новому сокету занять тот же адрес, не дожидаясь истечения этого времени. Без этой опции \texttt{bind} вернул бы ошибку \texttt{EADDRINUSE}, и программа напечатала бы \texttt{binding socket: Address already in use}.
+
+\section*{Конкурентная схема: \texttt{server\_game\_multi} (п.~8)}
+
+Во втором файле цикл \texttt{accept} изменён так, что каждое соединение обслуживается отдельным процессом. Родитель остаётся диспетчером: он принимает соединения и сразу возвращается к \texttt{accept}, а игру ведёт потомок.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+while (1)  {
+client_len = sizeof(client);
+  if ((fd = accept(sock, ...)) < 0)  { ... }
+
+  if ((pid = fork()) < 0)  { perror("forking child"); close(fd); continue; }
+
+  if (pid == 0)  {
+	/* Child-process the request */
+	close(sock);	/* The listening socket is not used by the child */
+	printf("child %d: guess_word start\n", (int) getpid());
+	guess_word(fd, fd);
+	close(fd);
+	exit(0);	/* Child is done */
+	}
+
+  /* Parent does not use the connection: it belongs to the child now */
+  close(fd);
+   }
+\end{Verbatim}
+\end{minipage}
+
+Три детали обеспечивают корректность схемы:
+\begin{enumerate}
+  \item Родитель закрывает \texttt{fd} сразу после \texttt{fork}. Дескриптор соединения существует в обоих процессах, и если родитель его не закроет, соединение останется открытым даже после завершения потомка.
+  \item Потомок закрывает слушающий \texttt{sock}: он ему не нужен, а лишняя копия дескриптора мешает освободить порт.
+  \item На \texttt{SIGCHLD} установлен обработчик, вызывающий \texttt{waitpid(-1, NULL, WNOHANG)} в цикле. Без него завершившиеся потомки остаются в таблице процессов как зомби. Флаг \texttt{SA\_RESTART} нужен, чтобы \texttt{accept} не прерывался этим сигналом.
+\end{enumerate}
+
+Проверка после пяти подряд обслуженных клиентов: процессов-зомби нет, в таблице остался только родитель.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ ps -o pid,ppid,stat,cmd -p 8134
+    PID    PPID STAT CMD
+   8134    8128 S+   .../build/server_game_multi
+$ ps -o pid,ppid,stat,cmd --ppid 8134
+(пусто: потомков нет)
+$ ps -eo pid,ppid,stat,cmd | awk '$3 ~ /^Z/'
+(пусто: зомби нет)
+\end{Verbatim}
+\end{minipage}
+
+\section*{Два клиента одновременно при конкурентной схеме}
+
+Оба клиента запущены в фоне почти одновременно. Пока идёт игра, у родителя видны два живых потомка:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+$ ps -o pid,ppid,stat,cmd --ppid 6406
+    PID    PPID STAT CMD
+   6428    6406 S+   .../build/server_game_multi
+   6429    6406 S+   .../build/server_game_multi
+\end{Verbatim}
+\end{minipage}
+
+Первый клиент проходит игру до победы, второй ошибается 12 раз и проигрывает. Вывод первого клиента:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+Playing on host: DESKTOP-RMA5CS3:
+
+ -----   12
+ g----   12
+ gr---   12
+ gree-   12
+ green   12
+You won! The word is green
+\end{Verbatim}
+\end{minipage}
+
+Вывод второго клиента:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+Playing on host: DESKTOP-RMA5CS3:
+
+ -----   12
+ -----   11
+ -----   10
+ -----   9
+ -----   8
+ -----   7
+ -----   6
+ -----   5
+ -----   4
+ -----   3
+ -----   2
+ -----   1
+ ----n   1
+ green   0
+You lost. The word is green
+\end{Verbatim}
+\end{minipage}
+
+Оба диалога идут независимо: 12 промахов второго клиента не влияют на первого. Сервер выводит каждый сеанс отдельным процессом:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+start to listen
+child 6428: guess_word start
+child 6429: guess_word start
+\end{Verbatim}
+\end{minipage}
+
+На 12-й попытке второй клиент исчерпал лимит: буква \texttt{n} открыла последнюю позицию (маска \texttt{----n}), после чего промах \texttt{o} обнулил счётчик, и сервер показал слово целиком. Проверка на проигрыш стоит после проверки на победу, поэтому результат~--- поражение.
+
+\section*{Сравнение двух схем}
+
+Итеративная схема обслуживает соединение в том же процессе, который слушает порт, поэтому одновременно идёт ровно одна игра, а остальные клиенты ждут в очереди \texttt{listen}; ресурсы расходуются минимально. Конкурентная схема отдаёт каждое соединение отдельному процессу-потомку: число одновременных игр ограничено только числом соединений, задержка второго клиента равна времени \texttt{fork}, сбой в обработчике затрагивает только потомка, но появляется расход процесса на соединение и риск зомби, если не обрабатывать \texttt{SIGCHLD}.
+
+\section*{Выводы}
+
+\begin{enumerate}
+  \item Сервер на потоковом сокете строится из неизменного набора вызовов: \texttt{socket}, \texttt{bind}, \texttt{listen}, \texttt{accept}, обмен и \texttt{close}. Клиент telnet проходит \texttt{socket} и \texttt{connect}, поэтому серверу не важно, какая программа находится на другой стороне.
+  \item Сокет в состоянии \texttt{LISTEN} означает, что он создан, привязан к \texttt{0.0.0.0:1066} и готов принимать соединения. В \texttt{netstat} видны также backlog (5), PID процесса-владельца и имя программы.
+  \item Игра работает по одному дуплексному сокету: один и тот же дескриптор используется и для чтения букв, и для записи состояния. Счётчик попыток уменьшается только при промахе, а буква, встречающаяся в слове несколько раз, открывает все свои позиции сразу.
+  \item Итеративная схема обслуживает клиентов строго по одному. Второй клиент успешно устанавливает соединение (его принимает ядро в очередь \texttt{listen}), но приветствия не получает, пока первый не закончит игру. Число одновременных игр равно единице независимо от размера backlog.
+  \item После \texttt{kill} слушающий сокет и установленные соединения исчезают сразу, но записи \texttt{TIME\_WAIT} живут до 60 секунд. Без \texttt{SO\_REUSEADDR} перезапуск был бы невозможен; с ней новый сокет успешно занимает тот же адрес, не дожидаясь истечения.
+  \item Конкурентная схема с \texttt{fork} на каждое соединение снимает ограничение на число одновременных игр: две игры шли параллельно, у родителя было два потомка, каждый со своим дескриптором соединения. Родитель закрывает \texttt{fd}, потомок закрывает слушающий сокет, а обработчик \texttt{SIGCHLD} с \texttt{waitpid(WNOHANG)} не даёт потомкам превратиться в зомби.
+\end{enumerate}
+
+\end{document}
+

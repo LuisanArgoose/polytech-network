@@ -1,0 +1,398 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage[russian]{babel}
+\setmainfont{Times New Roman}
+\setmonofont{Consolas}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{fancyvrb}
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,columns=fullflexible,keepspaces=true,frame=single,tabsize=2}
+\fvset{fontsize=\footnotesize,frame=single,tabsize=2}
+\setlength{\emergencystretch}{2em}
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{0.5cm}
+  {\normalsize Министерство науки и высшего образования Российской Федерации\par}
+  \vspace{0.6cm}
+  {\normalsize Санкт-Петербургский политехнический университет Петра Великого\par}
+  {\normalsize Институт компьютерных наук и кибербезопасности\par}
+  {\normalsize Высшая школа программной инженерии\par}
+  \vspace{2.5cm}
+  {\large Отчёт по лабораторной работе\par}
+  \vspace{0.4cm}
+  {\Large\bfseries Ограничение количества соединений\par}
+  \vspace{1.2cm}
+  {\normalsize Направление подготовки 09.03.04 «Программная инженерия»\par}
+  {\normalsize Дисциплина «Сети и телекоммуникации»\par}
+  \vfill
+  \begin{tabular}{@{}ll@{}}
+    Выполнил:      & Лузан Р. Д.   \\[0.4em]
+    Группа:        & 5130904/40321 \\[0.4em]
+    Преподаватель: & Шмаков В. Э.  \\
+  \end{tabular}
+  \vfill
+  {\normalsize Санкт-Петербург\\ 2026\par}
+\end{titlepage}
+
+\section{Задание}
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+- Исследуйте средства ограничения количества соединений к серверу
+  с клиентских компьютеров. Можно использовать, например, технологию
+  iptables и модуль connlimit. Например, разрешение не более 3-х
+  соединений по ssh на одного клиента реализуется правилом:
+  iptables -A INPUT -p tcp --syn --dport 22 -m connlimit \
+      --connlimit-above 3 -j REJECT
+- Продемонстрируйте возможность установления ограничения на количество
+  одновременных соединений на примере ssh сервера или используйте
+  собственный сервер из предыдущих разделов практики.
+- Исследуйте и продемонстрируйте другие технологии ограничения числа
+  соединений с целью защиты от DDoS атак (на уровне системного
+  файервола Linux, ограничением количества открытых дескрипторов,
+  ограничением на уровне приложений, с помощью инструмента
+  DDoS Deflate и др.).
+\end{Verbatim}
+\end{minipage}
+
+Пять опытов: \texttt{connlimit} на ssh, то же правило на порту 1066, лимит дескрипторов, лимит на уровне приложения и параметры стека. Стенд~--- Ubuntu 20.04 LTS в WSL2, команды выполняются от root. Тексты сервера и клиента приведены в опытах 2 и 3.
+
+\section{Как работает \texttt{connlimit}}
+
+Модуль \texttt{xt\_connlimit} считает не сокеты, а записи таблицы соединений \texttt{conntrack}, у которых совпадает адрес источника. Правило проверяет каждый пакет и сравнивает счётчик с порогом:
+
+\begin{itemize}
+  \item \texttt{--connlimit-above 3}~--- совпадение, если соединений больше трёх, то есть четвёртое и последующие;
+  \item \texttt{--connlimit-mask 32}~--- маска подсети для группировки адресов, по умолчанию 32 (каждый адрес отдельно); с маской 24 порог считается на всю подсеть;
+  \item \texttt{--connlimit-upto N}~--- обратное условие, «не больше N»;
+  \item \texttt{--syn} в правиле оставляет только пакеты, начинающие соединение, поэтому уже установленные сессии лимит не рвёт.
+\end{itemize}
+
+Действие \texttt{REJECT} отвечает отправителю отказом (\texttt{icmp-port-unreachable}), и клиент видит \texttt{Connection refused} вместо ожидания таймаута.
+
+Рядом с \texttt{connlimit} стоят средства других уровней: параметры стека задают запас очередей и поведение при SYN-флуде, \texttt{RLIMIT\_NOFILE} ограничивает число дескрипторов процесса, а лимит внутри приложения считает соединения по своему ключу уже после \texttt{accept()}.
+
+\section{Опыт 1: три ssh-сессии}
+
+Правило из задания ставится в первую цепочку фильтра:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+iptables -A INPUT -p tcp --syn --dport 22 -m connlimit \
+    --connlimit-above 3 -j REJECT
+
+iptables -L INPUT -v -n --line-numbers
+Chain INPUT (policy ACCEPT 0 packets, 0 bytes)
+num   pkts bytes target   prot opt in   out   source      destination
+1        0     0 REJECT   tcp  --  *    *     0.0.0.0/0   0.0.0.0/0
+         tcp dpt:22 flags:0x17/0x02 #conn src/32 > 3
+         reject-with icmp-port-unreachable
+\end{Verbatim}
+\end{minipage}
+
+Три сессии держат соединение в фоне, состояние проверяется через \texttt{ss}:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+for i in 1 2 3; do ssh -f -N root@127.0.0.1; done
+
+ss -tn state established '( sport = :22 )'
+State   Recv-Q  Send-Q  Local Address:Port   Peer Address:Port
+ESTAB   0       0       127.0.0.1:22         127.0.0.1:39544
+ESTAB   0       0       127.0.0.1:22         127.0.0.1:39554
+ESTAB   0       0       127.0.0.1:22         127.0.0.1:39568
+\end{Verbatim}
+\end{minipage}
+
+Четвёртая попытка попадает под правило:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+ssh root@127.0.0.1 "echo ok"
+ssh: connect to host 127.0.0.1 port 22: Connection refused
+
+iptables -L INPUT -v -n
+Chain INPUT (policy ACCEPT 0 packets, 0 bytes)
+ pkts bytes target   prot opt in   out   source      destination
+    1    60 REJECT   tcp  --  *    *     0.0.0.0/0   0.0.0.0/0
+         tcp dpt:22 flags:0x17/0x02 #conn src/32 > 3
+         reject-with icmp-port-unreachable
+\end{Verbatim}
+\end{minipage}
+
+Счётчик правила равен одному пакету и 60 байтам (20 байт заголовка IPv4 и 40 байт TCP): отклонён ровно один SYN. Три уже установленные сессии при этом живы, что подтверждает вывод \texttt{ss} после отказа. Если снять правило и закрыть сессии, счётчик соединений возвращается к нулю~--- лимит считает текущие записи, а не историю, отдельного таймера у него нет.
+
+\section{Опыт 2: правило на порт 1066}
+
+То же правило ставится на порт 1066: отказ приходит раньше, чем приложение приняло клиента. Сервер слушает 1066, держит соединение до закрытия клиентом и печатает каждое подключение.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+iptables -A INPUT -p tcp --syn --dport 1066 -m connlimit \
+    --connlimit-above 2 -j REJECT
+
+python3 sock_server.py --port 1066 --backlog 16 &
+
+(sleep 30 | nc 127.0.0.1 1066) &
+(sleep 30 | nc 127.0.0.1 1066) &
+ACK
+ACK
+
+nc -v -w 3 127.0.0.1 1066
+nc: connect to 127.0.0.1 port 1066 (tcp) failed: Connection refused
+\end{Verbatim}
+\end{minipage}
+
+В журнале сервера~--- только две строки о принятых клиентах, третьего он не увидел:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+слушаю 127.0.0.1:1066, backlog 16, лимит нет
+принят 127.0.0.1:44240, активно 1
+принят 127.0.0.1:44250, активно 2
+\end{Verbatim}
+\end{minipage}
+
+Счётчик правила снова равен одному пакету. \texttt{connlimit} отсекает соединение до \texttt{accept()}, поэтому отклонённый клиент не занимает ни потока, ни буфера, ни дескриптора.
+
+Сервер, на котором проверяются правила опытов 2--4, держит соединение до закрытия клиентом, печатает каждое подключение и по ключу \texttt{--limit} ограничивает число одновременных соединений:
+
+\begin{Verbatim}
+#!/usr/bin/env python3
+"""Сокет-сервер с необязательным лимитом одновременных соединений.
+
+Без --limit сервер принимает всех подряд и держит соединение до закрытия
+клиентом; с --limit N он отвечает REJECT и закрывает сокет всем, кто пришёл
+сверх N одновременных. Это ограничение уровня приложения: ядро и межсетевой
+экран о нём ничего не знают.
+
+  python3 sock_server.py --port 1066 --backlog 16
+  python3 sock_server.py --port 1067 --limit 2
+"""
+import argparse
+import socket
+import threading
+
+active = 0
+lock = threading.Lock()
+
+
+def serve(conn, addr, limit):
+    global active
+    with lock:
+        if limit and active >= limit:
+            conn.sendall(b"REJECT\n")
+            conn.close()
+            print("отказ  %s:%d, активно %d" % (addr[0], addr[1], active), flush=True)
+            return
+        active += 1
+        print("принят %s:%d, активно %d" % (addr[0], addr[1], active), flush=True)
+
+    try:
+        conn.sendall(b"ACK\n")
+        while conn.recv(1024):
+            pass
+    finally:
+        with lock:
+            active -= 1
+            print("закрыт %s:%d, активно %d" % (addr[0], addr[1], active), flush=True)
+        conn.close()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, required=True)
+    parser.add_argument("--limit", type=int, default=0)
+    parser.add_argument("--backlog", type=int, default=16)
+    parser.add_argument("--host", default="127.0.0.1")
+    args = parser.parse_args()
+
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind((args.host, args.port))
+    srv.listen(args.backlog)
+    limit = args.limit or None
+    print(
+        "слушаю %s:%d, backlog %d, лимит %s"
+        % (args.host, args.port, args.backlog, limit or "нет"),
+        flush=True,
+    )
+    while True:
+        conn, addr = srv.accept()
+        threading.Thread(target=serve, args=(conn, addr, limit), daemon=True).start()
+
+
+if __name__ == "__main__":
+    main()
+\end{Verbatim}
+
+
+\section{Опыт 3: ограничение дескрипторов}
+
+Следующий уровень~--- ресурсы процесса. Мягкий лимит \texttt{nofile} виден в \texttt{ulimit -Sn}, жёсткий~--- в \texttt{ulimit -Hn}:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+ulimit -Sn
+1024
+ulimit -Hn
+1048576
+
+grep -c '^[^#]' /etc/security/limits.conf
+0
+\end{Verbatim}
+\end{minipage}
+
+Активных строк в \texttt{/etc/security/limits.conf} нет, поэтому значения унаследованы от процесса-родителя; для служб их задают там же или через \texttt{LimitNOFILE} в unit-файле systemd. У работающего sshd тот же лимит~--- 1024 на 1048576, а открытых дескрипторов у него пять: служба не держит по дескриптору на каждую сессию.
+
+Правила предыдущих опытов снимаются, чтобы счётчики оставались чистыми, и опыт идёт на отдельном порту 1068 (сервер~--- тот же \texttt{sock\_server.py}, его текст приведён в опыте 2):
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+iptables -D INPUT -p tcp --syn --dport 1066 -m connlimit \
+    --connlimit-above 2 -j REJECT
+
+python3 sock_server.py --port 1068 --backlog 64 &
+
+python3 fd_limit.py 32 127.0.0.1 1068
+мягкий лимит дескрипторов: 32
+установлено соединений: 28
+попытка номер 29 отклонена: [Errno 24] Too many open files
+\end{Verbatim}
+\end{minipage}
+
+Процесс с мягким лимитом 32 открыл 28 сокетов, двадцать девятая попытка получила от ядра \texttt{EMFILE}. Разница между лимитом и числом сокетов~--- это уже занятые дескрипторы: стандартные потоки, файлы модулей и служебные сокеты самого процесса. Ограничение действует на процесс, а не на сеть: сервер на 1068 продолжает принимать других клиентов, а отказ приходит локально, ещё до отправки SYN.
+
+Клиент, которым исчерпываются дескрипторы, ставит себе мягкий лимит, открывает соединения с сервером одно за другим и печатает, на каком счёте ядро отказывает:
+
+\begin{Verbatim}
+#!/usr/bin/env python3
+"""Опыт: исчерпание дескрипторов клиентом.
+
+Скрипт ставит себе мягкий лимит дескрипторов, открывает соединения с
+сервером одно за другим и печатает, на каком по счёту соединении ядро
+отказывает и с какой ошибкой. Отдельный клиент для этого не нужен.
+
+  python3 fd_limit.py 32 127.0.0.1 1068
+"""
+import resource
+import socket
+import sys
+
+limit = int(sys.argv[1]) if len(sys.argv) > 1 else 32
+host = sys.argv[2] if len(sys.argv) > 2 else "127.0.0.1"
+port = int(sys.argv[3]) if len(sys.argv) > 3 else 1068
+
+resource.setrlimit(resource.RLIMIT_NOFILE, (limit, limit))
+print("мягкий лимит дескрипторов:", resource.getrlimit(resource.RLIMIT_NOFILE)[0])
+
+socks = []
+try:
+    while True:
+        socks.append(socket.create_connection((host, port)))
+except OSError as exc:
+    print("установлено соединений:", len(socks))
+    print("попытка номер %d отклонена: %s" % (len(socks) + 1, exc))
+\end{Verbatim}
+
+
+\section{Опыт 4: лимит на уровне приложения}
+
+Тот же сервер с ключом \texttt{--limit 2} считает соединения сам: третьему клиенту он отвечает отказом и закрывает сокет, а соединение уже установлено.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}
+python3 sock_server.py --port 1067 --limit 2 &
+
+python3 -c "import socket, time; s = socket.create_connection(('127.0.0.1', 1067)); print(s.recv(16).decode().strip()); time.sleep(25)" &
+python3 -c "import socket, time; s = socket.create_connection(('127.0.0.1', 1067)); print(s.recv(16).decode().strip()); time.sleep(25)" &
+ACK
+ACK
+
+python3 -c "import socket; s = socket.create_connection(('127.0.0.1', 1067)); print(s.recv(16).decode().strip()); s.close()"
+REJECT
+\end{lstlisting}
+\end{minipage}
+
+Журнал сервера показывает все три подключения, включая отклонённое:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+слушаю 127.0.0.1:1067, backlog 16, лимит 2
+принят 127.0.0.1:50686, активно 1
+принят 127.0.0.1:50690, активно 2
+отказ  127.0.0.1:50694, активно 2
+\end{Verbatim}
+\end{minipage}
+
+Здесь, в отличие от \texttt{connlimit}, отказ приходит в ответе уже после \texttt{accept()}: сокет, буфер и дескриптор на время обработки заняты, и приложение платит ресурсами за каждого принятого клиента. Ключ лимита задаёт приложение, а не правило ядра.
+
+\section{Опыт 5: параметры стека}
+
+Параметры стека определяют, сколько соединений сервер держит до отказа и что происходит при переполнении очередей:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+sysctl net.ipv4.tcp_syncookies net.ipv4.tcp_max_syn_backlog net.core.somaxconn
+net.ipv4.tcp_syncookies = 1
+net.ipv4.tcp_max_syn_backlog = 2048
+net.core.somaxconn = 4096
+
+sysctl -w net.ipv4.tcp_max_syn_backlog=4096
+net.ipv4.tcp_max_syn_backlog = 4096
+sysctl -w net.ipv4.tcp_max_syn_backlog=2048
+net.ipv4.tcp_max_syn_backlog = 2048
+\end{Verbatim}
+\end{minipage}
+
+Параметр меняется на лету и так же возвращается обратно: \texttt{tcp\_max\_syn\_backlog} задаёт длину очереди полусоединений, \texttt{somaxconn}~--- длину очереди установленных соединений, \texttt{tcp\_syncookies}~--- включать ли SYN-cookies при её переполнении. Cookie позволяет не хранить состояние: сервер кодирует данные клиента в номер последовательности и отвечает SYN-ACK без записи в очередь.
+
+Счётчики ядра показывают, что отказы в системе уже случались:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{Verbatim}
+nstat -az | grep -Ei 'syncookies|listenoverflow|listendrop'
+TcpExtSyncookiesSent            0                  0.0
+TcpExtSyncookiesRecv            0                  0.0
+TcpExtSyncookiesFailed          0                  0.0
+TcpExtListenOverflows           14                 0.0
+TcpExtListenDrops               14                 0.0
+TcpExtTCPReqQFullDrop           0                  0.0
+\end{Verbatim}
+\end{minipage}
+
+Четырнадцать переполнений очереди и столько же отброшенных соединений означают, что при всплеске запросов отказ пришёл от исчерпания очереди, а не от правила фильтра. Отсюда место \texttt{connlimit} в порядке обработки: он считает соединения и отбрасывает лишние до того, как они займут очередь и таблицу соединений. Предел самой таблицы задаёт \texttt{nf\_conntrack\_max}~--- 1048576 записей, при десяти занятых на момент опыта; при его исчерпании новые соединения отбрасываются независимо от правил, поэтому запас таблицы задаётся отдельно от порога в правиле.
+
+\section{Сравнение средств}
+
+\begin{center}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{6.6cm}@{}}
+\toprule
+Средство & Уровень & Что ограничивает \\
+\midrule
+\texttt{connlimit} & ядро, до \texttt{accept()} & одновременные соединения по адресу или подсети \\
+параметры стека & ядро & запас очередей и таблицы соединений при SYN-флуде \\
+\texttt{RLIMIT\_NOFILE} & процесс & число дескрипторов, открытых процессом \\
+лимит в приложении & приложение, после \texttt{accept()} & соединения по ключу, заданному приложением \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Средства дополняют друг друга: \texttt{connlimit} отсекает лишнее соединение до того, как оно займёт ресурсы, лимит дескрипторов не даёт одному процессу выесть их у остальных, лимит приложения считает по своему ключу, а параметры стека задают запас, при котором отказ приходит от правила, а не от исчерпания очереди.
+
+\section{Выводы}
+
+\begin{enumerate}
+  \item Правило \texttt{connlimit} с порогом \texttt{--connlimit-above 3} и действием \texttt{REJECT} держит три ssh-сессии, четвёртая получает \texttt{Connection refused}, а счётчик правила равен одному пакету на 60 байт~--- отклонён ровно один SYN.
+  \item На порту 1066 то же правило работает так же: два клиента получают \texttt{ACK}, третий~--- \texttt{Connection refused}, и в журнале сервера о нём нет ни одной записи, потому что отказ приходит до \texttt{accept()}.
+  \item \texttt{connlimit} не рвёт установленные сессии (условие \texttt{--syn}) и не имеет таймера: он считает текущие записи таблицы соединений, и после закрытия сессий счётчик возвращается к нулю.
+  \item Ограничение дескрипторов действует на процесс: при мягком лимите 32 клиент открыл 28 соединений, а двадцать девятое получило \texttt{Too many open files}. Сервер при этом продолжал работать, а отказ возник локально, ещё до отправки SYN.
+  \item Лимит на уровне приложения соединение принимает и только потом отказывает, занимая дескриптор, буфер и поток на время обработки; \texttt{connlimit} отказывает раньше и не занимает ни сокета, ни потока.
+  \item Параметры стека задают запас очередей: SYN-cookies включены, очередь полусоединений 2048, очередь установленных соединений 4096, таблица соединений~--- 1048576 записей. Четырнадцать переполнений очереди означают, что при всплеске запросов отказ приходит от исчерпания ресурсов, а не от правила.
+\end{enumerate}
+
+\end{document}

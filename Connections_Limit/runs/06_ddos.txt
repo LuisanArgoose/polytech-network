@@ -1,0 +1,68 @@
+# правила сняты: параметры стека и счётчики ядра
+
+$ bash connlimit.sh reset
+conntrack v1.4.5 (conntrack-tools): connection tracking table has been emptied.
+=== После сброса ===
+таблицы limit_lab нет
+правил connlimit нет
+
+--- параметры, влияющие на устойчивость к SYN-флуду ---
+
+$ sysctl net.ipv4.tcp_syncookies net.ipv4.tcp_max_syn_backlog net.core.somaxconn
+net.ipv4.tcp_syncookies = 1
+net.ipv4.tcp_max_syn_backlog = 2048
+net.core.somaxconn = 4096
+
+$ sysctl -w net.ipv4.tcp_max_syn_backlog=4096
+net.ipv4.tcp_max_syn_backlog = 4096
+
+$ sysctl -n net.ipv4.tcp_max_syn_backlog
+4096
+
+$ sysctl -w net.ipv4.tcp_max_syn_backlog=2048
+net.ipv4.tcp_max_syn_backlog = 2048
+
+--- счётчики обработки SYN и переполнения очереди ---
+
+$ nstat -az | grep -Ei 'syncookies|listenoverflow|listendrop|reqqfulldrop'
+TcpExtSyncookiesSent            0                  0.0
+TcpExtSyncookiesRecv            0                  0.0
+TcpExtSyncookiesFailed          0                  0.0
+TcpExtListenOverflows           14                 0.0
+TcpExtListenDrops               14                 0.0
+TcpExtTCPReqQFullDrop           0                  0.0
+TcpExtTCPFastOpenListenOverflow 0                  0.0
+
+--- сводка по сокетам ---
+
+$ ss -s
+Total: 530
+TCP:   446 (estab 266, closed 155, orphaned 0, timewait 155)
+
+Transport Total     IP        IPv6
+RAW	  0         0         0        
+UDP	  5         4         1        
+TCP	  291       278       13       
+INET	  296       282       14       
+FRAG	  0         0         0        
+
+
+--- таблица соединений ---
+
+$ conntrack -C
+10
+
+$ echo "nf_conntrack_count = $(cat /proc/sys/net/netfilter/nf_conntrack_count)"
+nf_conntrack_count = 10
+
+$ echo "nf_conntrack_max   = $(cat /proc/sys/net/netfilter/nf_conntrack_max)"
+nf_conntrack_max   = 1048576
+
+--- средства прикладного уровня в системе ---
+
+$ for p in nginx fail2ban-client ddos-deflate; do printf "%-16s %s\n" "$p" "$(command -v "$p" || echo "не установлено")"; done
+nginx            не установлено
+fail2ban-client  не установлено
+ddos-deflate     не установлено
+
+# --- конец секции 06 ---
