@@ -1,0 +1,36 @@
+sniffer: ICMP on veth0; press Ctrl+C to stop
+[1] 13:01:18.096  in  1514 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 1500  id 0x58b8  flags MF  frag offset 0
+              ttl 64  proto 1 (ICMP)  cksum 0xe7e2
+    ICMP      echo request  type 8  code 0  cksum 0x8037
+              id 0x626b  seq 1
+              payload 1472 B
+               6e 8f 12 6b 00 00 00 00 87 79 01 00 00 00 00 00  |n..k.....y......|
+               10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f  |................|
+              ...
+[2] 13:01:18.096  in  562 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 548  id 0x58b8  flags -  frag offset 185
+              ttl 64  proto 1 (ICMP)  cksum 0x0ae2
+    L4        non-first fragment, header is in the first fragment
+[3] 13:01:18.096  out  1514 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 1500  id 0x2e7b  flags MF  frag offset 0
+              ttl 64  proto 1 (ICMP)  cksum 0x1220
+    ICMP      echo reply  type 0  code 0  cksum 0x8837
+              id 0x626b  seq 1
+              payload 1472 B
+               6e 8f 12 6b 00 00 00 00 87 79 01 00 00 00 00 00  |n..k.....y......|
+               10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f  |................|
+              ...
+[4] 13:01:18.096  out  562 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 548  id 0x2e7b  flags -  frag offset 185
+              ttl 64  proto 1 (ICMP)  cksum 0x351f
+    L4        non-first fragment, header is in the first fragment
+summary: 4 packets (ARP 0, ICMP 4, UDP 0, TCP 0), skipped 0

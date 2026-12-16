@@ -1,0 +1,436 @@
+sniffer: TCP on veth0; press Ctrl+C to stop
+[1] 13:02:25.798  in  74 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 60  id 0xa1c0  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x8475
+    TCP       src 37376 -> dst 23  seq 632248987  ack 0
+              flags SYN  win 64240  hdr 40  len 0  cksum 0x14b5
+[2] 13:02:25.798  out  74 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 60  id 0x0000  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x2636
+    TCP       src 23 -> dst 37376  seq 404865726  ack 632248988
+              flags SYN,ACK  win 65160  hdr 40  len 0  cksum 0x14b5
+[3] 13:02:25.798  in  66 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 52  id 0xa1c1  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x847c
+    TCP       src 37376 -> dst 23  seq 632248988  ack 404865727
+              flags ACK  win 502  hdr 32  len 0  cksum 0x14ad
+[4] 13:02:25.802  out  87 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 73  id 0x70ae  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb57a
+    TCP       src 23 -> dst 37376  seq 404865727  ack 632248988
+              flags PSH,ACK  win 510  hdr 32  len 21  cksum 0x14c2
+              payload 21 B
+               ff fb 25 ff fb 26 ff fd 18 ff fd 20 ff fd 23 ff  |..%..&..... ..#.|
+               fd 27 ff fd 24                                   |.'..$|
+[5] 13:02:25.802  in  66 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 52  id 0xa1c2  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x847b
+    TCP       src 37376 -> dst 23  seq 632248988  ack 404865748
+              flags ACK  win 502  hdr 32  len 0  cksum 0x14ad
+[6] 13:02:25.802  in  69 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 55  id 0xa1c3  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x8477
+    TCP       src 37376 -> dst 23  seq 632248988  ack 404865748
+              flags PSH,ACK  win 502  hdr 32  len 3  cksum 0x14b0
+              payload 3 B
+               ff fe 25                                         |..%|
+[7] 13:02:25.802  out  66 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 52  id 0x70af  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb58e
+    TCP       src 23 -> dst 37376  seq 404865748  ack 632248991
+              flags ACK  win 510  hdr 32  len 0  cksum 0x14ad
+[8] 13:02:25.802  in  69 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 55  id 0xa1c4  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x8476
+    TCP       src 37376 -> dst 23  seq 632248991  ack 404865748
+              flags PSH,ACK  win 502  hdr 32  len 3  cksum 0x14b0
+              payload 3 B
+               ff fe 26                                         |..&|
+[9] 13:02:25.802  out  66 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 52  id 0x70b0  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb58d
+    TCP       src 23 -> dst 37376  seq 404865748  ack 632248994
+              flags ACK  win 510  hdr 32  len 0  cksum 0x14ad
+[10] 13:02:25.802  in  69 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 55  id 0xa1c5  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x8475
+    TCP       src 37376 -> dst 23  seq 632248994  ack 404865748
+              flags PSH,ACK  win 502  hdr 32  len 3  cksum 0x14b0
+              payload 3 B
+               ff fc 18                                         |...|
+[11] 13:02:25.802  out  66 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 52  id 0x70b1  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb58c
+    TCP       src 23 -> dst 37376  seq 404865748  ack 632248997
+              flags ACK  win 510  hdr 32  len 0  cksum 0x14ad
+[12] 13:02:25.802  in  69 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 55  id 0xa1c6  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x8474
+    TCP       src 37376 -> dst 23  seq 632248997  ack 404865748
+              flags PSH,ACK  win 502  hdr 32  len 3  cksum 0x14b0
+              payload 3 B
+               ff fc 20                                         |.. |
+[13] 13:02:25.802  out  66 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 52  id 0x70b2  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb58b
+    TCP       src 23 -> dst 37376  seq 404865748  ack 632249000
+              flags ACK  win 510  hdr 32  len 0  cksum 0x14ad
+[14] 13:02:25.802  in  69 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 55  id 0xa1c7  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x8473
+    TCP       src 37376 -> dst 23  seq 632249000  ack 404865748
+              flags PSH,ACK  win 502  hdr 32  len 3  cksum 0x14b0
+              payload 3 B
+               ff fc 23                                         |..#|
+[15] 13:02:25.802  out  66 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 52  id 0x70b3  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb58a
+    TCP       src 23 -> dst 37376  seq 404865748  ack 632249003
+              flags ACK  win 510  hdr 32  len 0  cksum 0x14ad
+[16] 13:02:25.802  in  69 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 55  id 0xa1c8  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x8472
+    TCP       src 37376 -> dst 23  seq 632249003  ack 404865748
+              flags PSH,ACK  win 502  hdr 32  len 3  cksum 0x14b0
+              payload 3 B
+               ff fc 27                                         |..'|
+[17] 13:02:25.802  out  66 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 52  id 0x70b4  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb589
+    TCP       src 23 -> dst 37376  seq 404865748  ack 632249006
+              flags ACK  win 510  hdr 32  len 0  cksum 0x14ad
+[18] 13:02:25.802  in  69 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 55  id 0xa1c9  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x8471
+    TCP       src 37376 -> dst 23  seq 632249006  ack 404865748
+              flags PSH,ACK  win 502  hdr 32  len 3  cksum 0x14b0
+              payload 3 B
+               ff fc 24                                         |..$|
+[19] 13:02:25.802  out  66 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 52  id 0x70b5  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb588
+    TCP       src 23 -> dst 37376  seq 404865748  ack 632249009
+              flags ACK  win 510  hdr 32  len 0  cksum 0x14ad
+[20] 13:02:25.802  out  84 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 70  id 0x70b6  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb575
+    TCP       src 23 -> dst 37376  seq 404865748  ack 632249009
+              flags PSH,ACK  win 510  hdr 32  len 18  cksum 0x14bf
+              payload 18 B
+               ff fb 03 ff fd 01 ff fd 22 ff fd 1f ff fb 05 ff  |........".......|
+               fd 21                                            |.!|
+[21] 13:02:25.802  in  69 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 55  id 0xa1ca  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x8470
+    TCP       src 37376 -> dst 23  seq 632249009  ack 404865766
+              flags PSH,ACK  win 502  hdr 32  len 3  cksum 0x14b0
+              payload 3 B
+               ff fe 03                                         |...|
+[22] 13:02:25.848  out  66 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 52  id 0x70b7  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb586
+    TCP       src 23 -> dst 37376  seq 404865766  ack 632249012
+              flags ACK  win 510  hdr 32  len 0  cksum 0x14ad
+[23] 13:02:25.848  in  81 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 67  id 0xa1cb  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x8463
+    TCP       src 37376 -> dst 23  seq 632249012  ack 404865766
+              flags PSH,ACK  win 502  hdr 32  len 15  cksum 0x14bc
+              payload 15 B
+               ff fc 01 ff fc 22 ff fc 1f ff fe 05 ff fc 21     |....."........!|
+[24] 13:02:25.848  out  66 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 52  id 0x70b8  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb585
+    TCP       src 23 -> dst 37376  seq 404865766  ack 632249027
+              flags ACK  win 510  hdr 32  len 0  cksum 0x14ad
+[25] 13:02:25.848  out  75 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 61  id 0x70b9  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb57b
+    TCP       src 23 -> dst 37376  seq 404865766  ack 632249027
+              flags PSH,ACK  win 510  hdr 32  len 9  cksum 0x14b6
+              payload 9 B
+               ff fb 01 ff fd 06 ff fd 00                       |.........|
+[26] 13:02:25.848  in  69 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 55  id 0xa1cc  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x846e
+    TCP       src 37376 -> dst 23  seq 632249027  ack 404865775
+              flags PSH,ACK  win 502  hdr 32  len 3  cksum 0x14b0
+              payload 3 B
+               ff fe 01                                         |...|
+[27] 13:02:25.848  out  162 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 148  id 0x70ba  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb523
+    TCP       src 23 -> dst 37376  seq 404865775  ack 632249030
+              flags PSH,ACK  win 510  hdr 32  len 96  cksum 0x150d
+              payload 96 B
+               0d 0a 4c 69 6e 75 78 20 35 2e 31 35 2e 31 36 37  |..Linux 5.15.167|
+               2e 34 2d 6d 69 63 72 6f 73 6f 66 74 2d 73 74 61  |.4-microsoft-sta|
+              ...
+[28] 13:02:25.848  in  69 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 55  id 0xa1cd  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x846d
+    TCP       src 37376 -> dst 23  seq 632249030  ack 404865871
+              flags PSH,ACK  win 502  hdr 32  len 3  cksum 0x14b0
+              payload 3 B
+               ff fc 06                                         |...|
+[29] 13:02:25.848  out  72 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 58  id 0x70bb  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb57c
+    TCP       src 23 -> dst 37376  seq 404865871  ack 632249033
+              flags PSH,ACK  win 510  hdr 32  len 6  cksum 0x14b3
+              payload 6 B
+               ff fb 03 ff fb 01                                |......|
+[30] 13:02:25.848  in  77 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 63  id 0xa1ce  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x8464
+    TCP       src 37376 -> dst 23  seq 632249033  ack 404865877
+              flags PSH,ACK  win 502  hdr 32  len 11  cksum 0x14b8
+              payload 11 B
+               ff fc 00 63 72 31 75 73 65 72 0a                 |...cr1user.|
+[31] 13:02:25.848  out  76 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 62  id 0x70bc  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb577
+    TCP       src 23 -> dst 37376  seq 404865877  ack 632249044
+              flags PSH,ACK  win 510  hdr 32  len 10  cksum 0x14b7
+              payload 10 B
+               50 61 73 73 77 6f 72 64 3a 20                    |Password: |
+[32] 13:02:25.848  in  72 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 58  id 0xa1cf  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x8468
+    TCP       src 37376 -> dst 23  seq 632249044  ack 404865887
+              flags PSH,ACK  win 502  hdr 32  len 6  cksum 0x14b3
+              payload 6 B
+               ff fe 03 ff fe 01                                |......|
+[33] 13:02:25.898  out  66 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 52  id 0x70bd  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb580
+    TCP       src 23 -> dst 37376  seq 404865887  ack 632249050
+              flags ACK  win 510  hdr 32  len 0  cksum 0x14ad
+[34] 13:02:25.898  in  74 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 60  id 0xa1d0  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x8465
+    TCP       src 37376 -> dst 23  seq 632249050  ack 404865887
+              flags PSH,ACK  win 502  hdr 32  len 8  cksum 0x14b5
+              payload 8 B
+               63 72 31 70 61 73 73 0a                          |cr1pass.|
+[35] 13:02:25.898  out  66 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 52  id 0x70be  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb57f
+    TCP       src 23 -> dst 37376  seq 404865887  ack 632249058
+              flags ACK  win 510  hdr 32  len 0  cksum 0x14ad
+[36] 13:02:25.898  out  68 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 54  id 0x70bf  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb57c
+    TCP       src 23 -> dst 37376  seq 404865887  ack 632249058
+              flags PSH,ACK  win 510  hdr 32  len 2  cksum 0x14af
+              payload 2 B
+               0d 0a                                            |..|
+[37] 13:02:25.958  in  66 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 52  id 0xa1d1  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x846c
+    TCP       src 37376 -> dst 23  seq 632249058  ack 404865889
+              flags ACK  win 502  hdr 32  len 0  cksum 0x14ad
+[38] 13:02:26.085  out  1517 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 1503  id 0x70c0  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xafd2
+    TCP       src 23 -> dst 37376  seq 404865889  ack 632249058
+              flags PSH,ACK  win 510  hdr 32  len 1451  cksum 0x1a58
+              payload 1451 B
+               57 65 6c 63 6f 6d 65 20 74 6f 20 55 62 75 6e 74  |Welcome to Ubunt|
+               75 20 32 30 2e 30 34 2e 36 20 4c 54 53 20 28 47  |u 20.04.6 LTS (G|
+              ...
+[39] 13:02:26.085  in  66 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 52  id 0xa1d2  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x846b
+    TCP       src 37376 -> dst 23  seq 632249058  ack 404867340
+              flags ACK  win 501  hdr 32  len 0  cksum 0x14ad
+[40] 13:02:26.085  out  132 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 118  id 0x70c2  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb539
+    TCP       src 23 -> dst 37376  seq 404867340  ack 632249058
+              flags PSH,ACK  win 510  hdr 32  len 66  cksum 0x14ef
+              payload 66 B
+               4c 61 73 74 20 6c 6f 67 69 6e 3a 20 46 72 69 20  |Last login: Fri |
+               44 65 63 20 20 34 20 31 32 3a 34 39 3a 34 37 20  |Dec  4 12:49:47 |
+              ...
+[41] 13:02:26.085  in  66 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 52  id 0xa1d3  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x846a
+    TCP       src 37376 -> dst 23  seq 632249058  ack 404867406
+              flags ACK  win 501  hdr 32  len 0  cksum 0x14ad
+[42] 13:02:26.168  out  93 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 79  id 0x70c3  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb55f
+    TCP       src 23 -> dst 37376  seq 404867406  ack 632249058
+              flags PSH,ACK  win 510  hdr 32  len 27  cksum 0x14c8
+              payload 27 B
+               63 72 31 75 73 65 72 40 44 45 53 4b 54 4f 50 2d  |cr1user@DESKTOP-|
+               52 4d 41 35 43 53 33 3a 7e 24 20                 |RMA5CS3:~$ |
+[43] 13:02:26.169  in  66 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 52  id 0xa1d4  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x8469
+    TCP       src 37376 -> dst 23  seq 632249058  ack 404867433
+              flags ACK  win 501  hdr 32  len 0  cksum 0x14ad
+[44] 13:02:26.349  in  69 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 55  id 0xa1d5  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x8465
+    TCP       src 37376 -> dst 23  seq 632249058  ack 404867433
+              flags PSH,ACK  win 501  hdr 32  len 3  cksum 0x14b0
+              payload 3 B
+               69 64 0a                                         |id.|
+[45] 13:02:26.350  out  70 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 56  id 0x70c4  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb575
+    TCP       src 23 -> dst 37376  seq 404867433  ack 632249061
+              flags PSH,ACK  win 510  hdr 32  len 4  cksum 0x14b1
+              payload 4 B
+               69 64 0d 0a                                      |id..|
+[46] 13:02:26.350  in  66 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 52  id 0xa1d6  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x8467
+    TCP       src 37376 -> dst 23  seq 632249061  ack 404867437
+              flags ACK  win 501  hdr 32  len 0  cksum 0x14ad
+[47] 13:02:26.351  out  124 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 110  id 0x70c5  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb53e
+    TCP       src 23 -> dst 37376  seq 404867437  ack 632249061
+              flags PSH,ACK  win 510  hdr 32  len 58  cksum 0x14e7
+              payload 58 B
+               75 69 64 3d 31 30 30 31 28 63 72 31 75 73 65 72  |uid=1001(cr1user|
+               29 20 67 69 64 3d 31 30 30 31 28 63 72 31 75 73  |) gid=1001(cr1us|
+              ...
+[48] 13:02:26.351  in  66 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 52  id 0xa1d7  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x8466
+    TCP       src 37376 -> dst 23  seq 632249061  ack 404867495
+              flags ACK  win 501  hdr 32  len 0  cksum 0x14ad
+[49] 13:02:26.351  out  93 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0x00  len 79  id 0x70c6  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0xb55c
+    TCP       src 23 -> dst 37376  seq 404867495  ack 632249061
+              flags PSH,ACK  win 510  hdr 32  len 27  cksum 0x14c8
+              payload 27 B
+               63 72 31 75 73 65 72 40 44 45 53 4b 54 4f 50 2d  |cr1user@DESKTOP-|
+               52 4d 41 35 43 53 33 3a 7e 24 20                 |RMA5CS3:~$ |
+[50] 13:02:26.351  in  66 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 52  id 0xa1d8  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x8465
+    TCP       src 37376 -> dst 23  seq 632249061  ack 404867522
+              flags ACK  win 501  hdr 32  len 0  cksum 0x14ad
+[51] 13:02:26.850  in  71 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 57  id 0xa1d9  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x845f
+    TCP       src 37376 -> dst 23  seq 632249061  ack 404867522
+              flags PSH,ACK  win 501  hdr 32  len 5  cksum 0x14b2
+              payload 5 B
+               65 78 69 74 0a                                   |exit.|
+[52] 13:02:26.850  in  66 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 52  id 0xa1da  flags DF  frag offset 0
+              ttl 64  proto 6 (TCP)  cksum 0x8463
+    TCP       src 37376 -> dst 23  seq 632249066  ack 404867522
+              flags RST,ACK  win 501  hdr 32  len 0  cksum 0x14ad
+summary: 52 packets (ARP 0, ICMP 0, UDP 0, TCP 52), skipped 0

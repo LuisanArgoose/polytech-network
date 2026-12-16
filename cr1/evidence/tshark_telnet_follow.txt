@@ -1,0 +1,116 @@
+
+===================================================================
+Follow: tcp,ascii
+Filter: tcp.stream eq 0
+Node 0: 10.66.0.2:37376
+Node 1: 10.66.0.1:23
+	21
+..%..&..... ..#..'..$
+3
+..%
+3
+..&
+3
+...
+3
+.. 
+3
+..#
+3
+..'
+3
+..$
+	18
+........"........!
+3
+...
+15
+....."........!
+	9
+.........
+3
+...
+	96
+
+Linux 5.15.167.4-microsoft-standard-WSL2 (DESKTOP-RMA5CS3.) (pts/4)
+
+DESKTOP-RMA5CS3 login: 
+3
+...
+	6
+......
+11
+...cr1user
+
+	10
+Password: 
+6
+......
+8
+cr1pass
+
+	2
+
+
+	1451
+Welcome to Ubuntu 20.04.6 LTS (GNU/Linux 5.15.167.4-microsoft-standard-WSL2 x86_64)
+
+ * Documentation:  https://help.ubuntu.com
+ * Management:     https://landscape.canonical.com
+ * Support:        https://ubuntu.com/advantage
+
+  System information as of Fri Dec  4 13:02:25 MSK 2026
+
+  System load:                      0.29
+  Usage of /:                       2.1% of 1006.85GB
+  Memory usage:                     5%
+  Swap usage:                       0%
+  Processes:                        90
+  Users logged in:                  2
+  IPv4 address for cni0:            10.42.0.1
+  IPv4 address for docker0:         172.17.0.1
+  IPv4 address for docker_gwbridge: 172.18.0.1
+  IPv4 address for eth0:            172.28.205.49
+  IPv4 address for veth0:           10.66.0.1
+
+ * Ubuntu 20.04 LTS Focal Fossa has reached its end of standard support
+   on 31 May 2025.
+
+   For more details see:
+   https://ubuntu.com/20-04
+
+Expanded Security Maintenance for Infrastructure is not enabled.
+
+62 updates can be applied immediately.
+2 of these updates are standard security updates.
+To see these additional updates run: apt list --upgradable
+
+235 additional security updates can be applied with ESM Infra.
+Learn more about enabling ESM Infra service for Ubuntu 20.04 at
+https://ubuntu.com/20-04
+
+
+1 updates could not be installed automatically. For more details,
+see /var/log/unattended-upgrades/unattended-upgrades.log
+
+
+	66
+Last login: Fri Dec  4 12:49:47 MSK 2026 from 10.66.0.2 on pts/4
+
+	27
+cr1user@DESKTOP-RMA5CS3:~$ 
+3
+id
+
+	4
+id
+
+	58
+uid=1001(cr1user) gid=1001(cr1user) groups=1001(cr1user)
+
+	27
+cr1user@DESKTOP-RMA5CS3:~$ 
+5
+exit
+
+===================================================================

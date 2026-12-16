@@ -1,0 +1,12 @@
+sniffer: ARP on veth0; press Ctrl+C to stop
+[1] 13:03:31.303  in  42 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst ff:ff:ff:ff:ff:ff  type 0x0806 (ARP)
+    ARP       request  htype 1  ptype 0x0800  hlen 6  plen 4
+              sender 10.66.0.2 / 12:d1:e4:12:e3:b3
+              target 10.66.0.1 / 00:00:00:00:00:00
+[2] 13:03:31.303  out  42 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0806 (ARP)
+    ARP       reply  htype 1  ptype 0x0800  hlen 6  plen 4
+              sender 10.66.0.1 / 6e:e2:d7:c6:b4:2b
+              target 10.66.0.2 / 12:d1:e4:12:e3:b3
+summary: 2 packets (ARP 2, ICMP 0, UDP 0, TCP 0), skipped 0

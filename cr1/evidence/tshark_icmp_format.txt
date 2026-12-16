@@ -1,0 +1,63 @@
+=== echo request: IPv4 header ===
+Internet Protocol Version 4, Src: 10.66.0.2, Dst: 10.66.0.1
+    0100 .... = Version: 4
+    .... 0101 = Header Length: 20 bytes (5)
+    Differentiated Services Field: 0x00 (DSCP: CS0, ECN: Not-ECT)
+        0000 00.. = Differentiated Services Codepoint: Default (0)
+        .... ..00 = Explicit Congestion Notification: Not ECN-Capable Transport (0)
+    Total Length: 84
+    Identification: 0x57b2 (22450)
+    Flags: 0x4000, Don't fragment
+        0... .... .... .... = Reserved bit: Not set
+        .1.. .... .... .... = Don't fragment: Set
+        ..0. .... .... .... = More fragments: Not set
+    Fragment offset: 0
+
+=== echo request: ICMP header ===
+Internet Control Message Protocol
+    Type: 8 (Echo (ping) request)
+    Code: 0
+    Checksum: 0x18f0 [correct]
+    [Checksum Status: Good]
+    Identifier (BE): 24936 (0x6168)
+    Identifier (LE): 26721 (0x6861)
+    Sequence number (BE): 1 (0x0001)
+    Sequence number (LE): 256 (0x0100)
+    Timestamp from icmp data: Dec  4, 2026 13:00:56.000000000 MSK
+
+=== port unreachable: ICMP header and quoted packet ===
+Internet Control Message Protocol
+    Type: 3 (Destination unreachable)
+    Code: 3 (Port unreachable)
+    Checksum: 0x8960 [correct]
+    [Checksum Status: Good]
+    Unused: 00000000
+    Internet Protocol Version 4, Src: 10.66.0.2, Dst: 10.66.0.1
+        0100 .... = Version: 4
+        .... 0101 = Header Length: 20 bytes (5)
+        Differentiated Services Field: 0x00 (DSCP: CS0, ECN: Not-ECT)
+            0000 00.. = Differentiated Services Codepoint: Default (0)
+            .... ..00 = Explicit Congestion Notification: Not ECN-Capable Transport (0)
+        Total Length: 29
+        Identification: 0x60ee (24814)
+        Flags: 0x4000, Don't fragment
+            0... .... .... .... = Reserved bit: Not set
+            .1.. .... .... .... = Don't fragment: Set
+            ..0. .... .... .... = More fragments: Not set
+        Fragment offset: 0
+        Time to live: 64
+        Protocol: UDP (17)
+        Header checksum: 0xc55b [validation disabled]
+        [Header checksum status: Unverified]
+        Source: 10.66.0.2
+        Destination: 10.66.0.1
+    User Datagram Protocol, Src Port: 59112, Dst Port: 9
+        Source Port: 59112
+        Destination Port: 9
+        Length: 9
+        Checksum: 0x14a1 [unverified]
+        [Checksum Status: Unverified]
+        [Stream index: 0]
+    Data (1 byte)
+
+0000  78                                                x

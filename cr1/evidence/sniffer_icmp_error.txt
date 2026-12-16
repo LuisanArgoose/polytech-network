@@ -1,0 +1,12 @@
+sniffer: ICMP on veth0; press Ctrl+C to stop
+[1] 13:01:35.842  out  71 B
+    Ethernet  src 6e:e2:d7:c6:b4:2b -> dst 12:d1:e4:12:e3:b3  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.1 -> dst 10.66.0.2
+              ver 4  ihl 5  tos 0xc0  len 57  id 0x34b8  flags -  frag offset 0
+              ttl 64  proto 1 (ICMP)  cksum 0x30c6
+    ICMP      destination unreachable  type 3  code 3 (port unreachable)  cksum 0x8960
+              rest 0x00000000
+              payload 29 B
+               45 00 00 1d 60 ee 40 00 40 11 c5 5b 0a 42 00 02  |E...`.@.@..[.B..|
+               0a 42 00 01 e6 e8 00 09 00 09 14 a1 78           |.B..........x|
+summary: 1 packets (ARP 0, ICMP 1, UDP 0, TCP 0), skipped 1

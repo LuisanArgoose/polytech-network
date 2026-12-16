@@ -1,0 +1,4 @@
+220 Welcome to the CR1 test FTP service
+331 Please specify the password.
+530 Login incorrect.
+221 Goodbye.

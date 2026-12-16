@@ -1,0 +1,9 @@
+4|10.66.0.1|21|46328|||220|Welcome to the CR1 test FTP service
+6|10.66.0.2|46328|21|USER|cr1user||
+8|10.66.0.1|21|46328|||331|Please specify the password.
+9|10.66.0.2|46328|21|PASS|cr1pass||
+10|10.66.0.1|21|46328|||230|Login successful.
+11|10.66.0.2|46328|21|PWD|||
+12|10.66.0.1|21|46328|||257|"/home/cr1user" is the current directory
+13|10.66.0.2|46328|21|QUIT|||
+14|10.66.0.1|21|46328|||221|Goodbye.

@@ -1,0 +1,6 @@
+[ 50%] Building CXX object CMakeFiles/sniffer.dir/sniffer/sniffer.cpp.o
+[ 50%] Building CXX object CMakeFiles/spoofer.dir/spoofer/spoofer.cpp.o
+[ 75%] Linking CXX executable sniffer
+[100%] Linking CXX executable spoofer
+[100%] Built target sniffer
+[100%] Built target spoofer

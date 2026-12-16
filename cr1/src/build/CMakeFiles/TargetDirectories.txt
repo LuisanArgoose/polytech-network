@@ -1,0 +1,4 @@
+/mnt/c/Users/Роман/source/repos/polytech/network/cr1/src/build/CMakeFiles/sniffer.dir
+/mnt/c/Users/Роман/source/repos/polytech/network/cr1/src/build/CMakeFiles/spoofer.dir
+/mnt/c/Users/Роман/source/repos/polytech/network/cr1/src/build/CMakeFiles/edit_cache.dir
+/mnt/c/Users/Роман/source/repos/polytech/network/cr1/src/build/CMakeFiles/rebuild_cache.dir

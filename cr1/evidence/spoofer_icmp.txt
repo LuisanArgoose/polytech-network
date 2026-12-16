@@ -1,0 +1,2 @@
+icmp: 10.66.0.99 -> 10.66.0.2  tos 0x28  ttl 33  ip-id 4660  echo-id 0x1234  seq 7  payload 14 B  iface veth0
+sent 1/1: 42 bytes

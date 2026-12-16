@@ -1,0 +1,13 @@
+sniffer: ICMP on veth0; press Ctrl+C to stop
+[1] 13:00:56.645  in  98 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 84  id 0x57b2  flags DF  frag offset 0
+              ttl 64  proto 1 (ICMP)  cksum 0xce70
+    ICMP      echo request  type 8  code 0  cksum 0x18f0
+              id 0x6168  seq 1
+              payload 56 B
+               58 8f 12 6b 00 00 00 00 4a d9 09 00 00 00 00 00  |X..k....J.......|
+               10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f  |................|
+              ...
+summary: 1 packets (ARP 0, ICMP 1, UDP 0, TCP 0), skipped 0

@@ -1,0 +1,10 @@
+sniffer: UDP on veth0; press Ctrl+C to stop
+[1] 13:00:36.907  in  56 B
+    Ethernet  src 12:d1:e4:12:e3:b3 -> dst 6e:e2:d7:c6:b4:2b  type 0x0800 (IPv4)
+    IPv4      src 10.66.0.2 -> dst 10.66.0.1
+              ver 4  ihl 5  tos 0x00  len 42  id 0x6076  flags DF  frag offset 0
+              ttl 64  proto 17 (UDP)  cksum 0xc5c6
+    UDP       src 37042 -> dst 9999  len 22  cksum 0x14ae
+              payload 14 B
+               68 65 6c 6c 6f 2d 66 72 6f 6d 2d 63 72 31        |hello-from-cr1|
+summary: 1 packets (ARP 0, ICMP 0, UDP 1, TCP 0), skipped 0

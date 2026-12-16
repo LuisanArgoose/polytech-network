@@ -1,0 +1,21 @@
+== neighbor table before poisoning ==
+10.66.0.1 dev veth1 lladdr 6e:e2:d7:c6:b4:2b REACHABLE
+== forged ARP reply ==
+arp: reply  10.66.0.1 / 02:de:ad:be:ef:01 -> 10.66.0.2 / 12:d1:e4:12:e3:b3
+      iface veth0  frame 42 B
+sent 1/1: 42 bytes
+== neighbor table after poisoning ==
+10.66.0.1 dev veth1 lladdr 02:de:ad:be:ef:01 REACHABLE
+== ping through poisoned entry ==
+PING 10.66.0.1 (10.66.0.1) 56(84) bytes of data.
+
+--- 10.66.0.1 ping statistics ---
+1 packets transmitted, 0 received, 100% packet loss, time 0ms
+
+== restoring the correct mapping ==
+arp: reply  10.66.0.1 / 6e:e2:d7:c6:b4:2b -> 10.66.0.2 / 12:d1:e4:12:e3:b3
+      iface veth0  frame 42 B
+sent 1/1: 42 bytes
+10.66.0.1 dev veth1 lladdr 6e:e2:d7:c6:b4:2b REACHABLE
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.039/0.039/0.039/0.000 ms
